@@ -4,7 +4,43 @@ A chat assistant for failed deliveries. When a courier cannot deliver a cash-on-
 
 NDR stands for non-delivery report: the record a courier raises when a delivery attempt fails.
 
-## Status
+## Try it
+
+Live site: https://ndr-rescue-agent.indiasouthcentral.cloudapp.azure.com
+
+- **Sign in:** press "Continue with the demo account". There is nothing to type.
+- **The data is made up.** Every delivery on the live site is a practice shipment from the courier's sandbox TMS, with a made-up customer. No real order or person is in it.
+- **The customer's side:** open any chat in the console and follow "Open customer view".
+
+The scope of the pilot, the client's targets and the gaps in the client's own numbers are in the [discovery note](docs/discovery.md).
+
+## Feature status
+
+Working means built, covered by tests and running on the live site.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Discovery note | Done | [docs/discovery.md](docs/discovery.md) |
+| TMS client: retries with backoff, rate limit, paging, idempotent writes | Working | `app/tms.py`, `app/limiter.py`, `app/outbox.py` |
+| New failed deliveries picked up from the TMS | Working, by polling | For named pilot brands. Off on the live site, where no brand is named. The TMS webhook is not used |
+| Conversation in English, Hinglish, Hindi script and Tamil script, with an opener for each failure reason | Working | Each reply is in the language the customer last wrote in |
+| Outcomes: new delivery slot, corrected address with landmark and pincode check, switch to prepaid, confirmed return | Working | Each is read back and written only after a yes |
+| One reminder when there is no reply | Working | After 30 minutes, then a flag for the desk |
+| Polite close on refusal or abuse | Working | |
+| Language model for messages the word rules cannot read | Built, off on the live site | Runs when `MODEL_API_KEY` is set. Tested against a stand-in model only so far |
+| Write-back to the TMS, never twice | Working | Saved first, then sent again until the TMS answers clearly |
+| Timeline of every event for a delivery | Working | On each chat's page in the console |
+| Operations console: list with filters, conversation view, takeover | Working | |
+| Console numbers: contacted, resolved, rescued, time to resolve | Working | Cost per rescued shipment is not shown yet |
+| Personal data masked in model prompts and logs | Working | `app/mask.py` |
+| No promise of a refund or a discount | Working | Every reply is fixed text |
+| STOP opts the customer out | Working | Written to the TMS at once |
+| Pincode serviceability check | Working | Asked of the TMS before an address is read back |
+| Accuracy check on the sample conversations | Not built | |
+| Settings per brand: tone, allowed actions, languages | Not built | Only the list of pilot brands |
+| Voice call to a customer who does not reply | Not built | |
+
+## How it works
 
 The conversation works end to end. The assistant reads and answers in English, Hinglish (Hindi typed in Roman letters), Hindi script and Tamil script, for each thing a customer can ask for:
 
@@ -143,6 +179,29 @@ In a second terminal:
 ```bash
 TMS_API_KEY=your-practice-key python scripts/tester.py --app-url http://localhost:8080
 ```
+
+## How the numbers are measured
+
+| Number | How it is measured |
+|---|---|
+| 2,026 tests pass (26 Dec) | `pytest`. The tests run against a pretend TMS (`tests/fake_tms.py`) that copies what the practice TMS was seen to do, and that can be told to fail, to lose the answer to a write, or to hit its limit |
+| 106 checks in twelve scripted conversations | `scripts/tester.py`, described above. It reads each shipment back from the TMS and checks what was written |
+| 500 bookings, 500 timeline events | `tests/test_outbox.py`: 500 bookings while the pretend TMS loses answers and the app restarts in between. Every shipment ends with exactly one booking |
+| Up to four TMS calls for one conversation | Counted on the pretend TMS: one read to open the chat, one pincode check, one write for the address and one for the delivery |
+| The four numbers on the console | Read from the saved event history. The table under "How it works" says what each one counts |
+| Cost of a model call | Tokens in and out, times the prices in the settings, saved with each call. There is no figure for cost per rescued shipment yet |
+
+These checks were run against the live site and the practice TMS on 24 Dec 2026. Each result was counted from the shipment's timeline in the TMS, not from the app's own records.
+
+| Check | Result |
+|---|---|
+| One customer says yes eight times, five of them at once | One booking, one timeline event |
+| The same delivery is started three times while its yes is being written | One chat, no second write |
+| 20 customers chat at once | 20 bookings, one timeline event each. 5 were booked at once. 15 were told "we will confirm" and were booked within 150 seconds, because the TMS allows 30 calls a minute. The slowest opening took 2.0 seconds |
+| The app is killed while ten customers say yes | Ten bookings, one timeline event each. Two customers were answered before the kill and eight said yes again after it |
+| A customer asks for another slot after the booking | The first booking stands, and the chat is flagged for the desk |
+
+The kill found a gap, fixed on 25 Dec. A customer whose yes was cut off, and who did not write again, was booked but never told. The timer now tells them.
 
 ## Run it in a container
 
