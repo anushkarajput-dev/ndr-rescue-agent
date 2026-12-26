@@ -507,6 +507,17 @@ def test_a_new_address_whose_re_attempt_the_tms_refused_is_not_counted_as_resolv
     assert desk.chats(TENANT, status="resolved")[1] == 0  # the number and the Resolved filter agree
 
 
+def test_a_change_asked_for_after_the_booking_and_turned_down_leaves_the_delivery_resolved(fake_tms, chat):
+    say(chat, "tomorrow evening")
+    say(chat, "yes")
+    again = new_chat(fake_tms, "AWB1")
+    say(again, "Friday morning")
+
+    assert say(again, "yes") == english("already_arranged")
+    numbers = desk.numbers(TENANT)
+    assert (numbers["contacted"], numbers["resolved"], numbers["rescued"]) == (1, 1, 1)
+
+
 # One chat
 
 

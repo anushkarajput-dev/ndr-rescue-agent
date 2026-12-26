@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import background, config, conversation, db, events, outbox, replies, tms
+from app import background, config, conversation, db, desk, events, outbox, reader, replies, tms
 from app.conversation import handle_message
 from app.language import LANGUAGES, of_text
 from app.main import app
@@ -966,7 +966,7 @@ def test_a_yes_the_model_read_is_picked_up_the_same_way(chat, fake_tms, fake_mod
     say(chat, "tomorrow evening")
     fake_model.says(answer("yes"))
     stop_the_app_during(monkeypatch, "send", lambda: say(chat, "sure, go ahead with that"))
-    assert kinds(chat)[-1] == "model_call"  # the last thing on record for this chat is not the message itself
+    assert kinds(chat)[-1] == "confirmed"  # the last thing on record for this chat is the yes
 
     run()
 
@@ -989,18 +989,58 @@ def test_an_address_written_before_the_stop_is_followed_by_its_delivery(chat, fa
     assert len(late_words(chat)) == 1 and "booked" in late_words(chat)[0]
 
 
-def test_a_yes_stopped_before_its_write_was_saved_is_not_made_up_by_the_timer(chat, fake_tms, monkeypatch, later):
+def test_a_yes_stopped_before_its_write_was_saved_is_still_carried_out(chat, fake_tms, monkeypatch, later):
     say(chat, "tomorrow evening")
     stop_the_app_during(monkeypatch, "submit", lambda: say(chat, "yes"))
+    assert written(fake_tms) == []
 
     later(minutes=1)
 
-    # Nothing saved says the message was a yes. The read-back still stands, and the reminder repeats it.
+    # The yes was on record before anything was sent, so the timer sends what it covers.
+    assert written(fake_tms) == ["REATTEMPT_SCHEDULED"]
+    assert len(late_words(chat)) == 1 and "booked" in late_words(chat)[0]
+
+
+def test_a_message_cut_off_before_it_was_read_is_never_taken_for_a_yes(chat, fake_tms, monkeypatch, later):
+    say(chat, "tomorrow evening")
+    stop_the_app_during(monkeypatch, "read", lambda: say(chat, "yes"), module=reader)
+    assert kinds(chat)[-1] == "message_in"
+
+    later(minutes=1)
+
+    # Nothing on record says the message was a yes. The read-back still stands, and the reminder repeats it.
     assert late_words(chat) == []
     assert written(fake_tms) == []
-    assert row(chat)["state"] == "awaiting_confirmation"
-    later(minutes=31)
-    assert len(reminders(chat)) == 1
+
+
+def test_a_no_cut_off_in_a_second_chat_books_nothing_on_the_strength_of_the_first_chats_yes(chat, fake_tms, monkeypatch, run):
+    say(chat, AN_ADDRESS)
+    say(chat, "yes")  # the first chat agreed to the new address, and to nothing else
+    assert written(fake_tms) == ["ADDRESS_UPDATED"]
+    other, _ = conversation.start(fake_tms.ndrs["AWB1"], GOOD_KEY)
+    say(other, AN_ADDRESS)
+    say(other, "tomorrow evening")  # the second chat reads back the same address and a delivery
+    stop_the_app_during(monkeypatch, "read", lambda: say(other, "No"), module=reader)
+
+    run()
+
+    assert written(fake_tms) == ["ADDRESS_UPDATED"]
+    assert late_words(other) == []
+    assert row(other)["state"] == "awaiting_confirmation"
+
+
+def test_an_address_written_before_a_stop_is_not_resolved_until_its_delivery_is_booked(chat, fake_tms, monkeypatch, run):
+    say(chat, AN_ADDRESS)
+    say(chat, "tomorrow evening")
+    stop_the_app_during(monkeypatch, "submit", lambda: say(chat, "yes"), on_call=2)
+
+    assert written(fake_tms) == ["ADDRESS_UPDATED"]
+    assert desk.numbers(TENANT)["resolved"] == 0
+
+    run()
+
+    assert written(fake_tms) == ["ADDRESS_UPDATED", "REATTEMPT_SCHEDULED"]
+    assert desk.numbers(TENANT)["resolved"] == 1
 
 
 def test_a_message_cut_off_before_any_read_back_is_left_alone(chat, fake_tms, monkeypatch, run, production_logs):
@@ -1025,7 +1065,9 @@ def test_a_read_back_nobody_has_answered_is_not_answered_for_the_customer(chat, 
     assert row(second)["state"] == "awaiting_confirmation"
 
 
-def test_a_message_cut_off_in_a_chat_asking_for_something_else_is_not_taken_for_a_yes(chat, fake_tms, monkeypatch, run):
+def test_a_yes_cut_off_in_a_chat_asking_for_something_else_is_answered_as_it_would_have_been(
+    chat, fake_tms, monkeypatch, run
+):
     second = second_chat(fake_tms, chat)
     say(second, "tomorrow morning")
     assert row(second)["state"] == "awaiting_confirmation"
@@ -1033,9 +1075,10 @@ def test_a_message_cut_off_in_a_chat_asking_for_something_else_is_not_taken_for_
 
     run()
 
-    # The write in the outbox is the evening. Nothing saved says this chat's morning was agreed to.
-    assert late_words(second) == []
-    assert flags(second) == []
+    # The yes to the morning is on record. The evening is already booked, so the morning is not: the
+    # customer is told so, and the desk is asked to look, exactly as without the stop.
+    assert late_words(second) == [english("already_arranged")]
+    assert flags(second) == ["asked to change a saved outcome"]
     assert written(fake_tms) == ["REATTEMPT_SCHEDULED"]
 
 

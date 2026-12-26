@@ -347,12 +347,37 @@ def _what_is_proposed(conversation: Conversation) -> list[str]:
 
 
 def _confirm(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
-    """The customer said yes to the read-back. Check a date against the clock once more, then carry it out."""
+    """The customer said yes to the read-back. Check a date against the clock once more, then carry it out.
+
+    The yes goes on record first, with the exact writes it covers, before the
+    TMS hears of any of them. If the app stops in the middle, the timer
+    finishes those writes and no others (_answer_a_lost_yes).
+    """
     why_changed = _move_a_slot_that_has_passed(conversation, now)
     if why_changed:
         # Time has moved on since the read-back: the slot is over, or the day has gone.
         return _read_back(conversation, why_changed)
+    with db.transaction() as connection:
+        _record(connection, conversation, "confirmed", writes=_writes_for(conversation))
     return _carry_out(conversation)
+
+
+def _finish_a_yes(conversation: Conversation, now: datetime) -> list[str]:
+    """Carry on from a yes that is already on record. The timer calls this. No message does."""
+    why_changed = _move_a_slot_that_has_passed(conversation, now)
+    if why_changed:
+        return _read_back(conversation, why_changed)
+    return _carry_out(conversation)
+
+
+def _last_yes(conversation: Conversation) -> list | None:
+    """The writes this chat's customer last said yes to, as they were put on record. None if they never did."""
+    with db.transaction() as connection:
+        row = connection.execute(
+            "SELECT detail FROM events WHERE conversation_id = ? AND kind = 'confirmed' ORDER BY id DESC LIMIT 1",
+            (conversation.id,),
+        ).fetchone()
+    return json.loads(row["detail"])["writes"] if row else None
 
 
 def _move_a_slot_that_has_passed(conversation: Conversation, now: datetime) -> str | None:
@@ -614,15 +639,14 @@ WAITING_FOR_THE_CUSTOMER = (
 )
 # Which chats are due what, as SQL. The times are compared as text: every one is UTC in the same format.
 #
-# The assistant answers every message in a chat it holds. So if the last thing
-# on record for a chat is the customer's message, or the model call made to
-# read it, the app was stopped while handling that message. A read-back was
-# waiting for a yes, so the message may have been that yes: _answer_a_lost_yes
-# checks whether it was.
+# The assistant answers every message in a chat it holds, and a yes is put on
+# record before anything is done about it. So if that record is the last thing
+# in a chat, the app was stopped after the customer said yes and before they
+# were answered: _answer_a_lost_yes carries on from it. A message that was cut
+# off before it was read leaves no such record, and is never taken for a yes.
 DUE_AN_ANSWER_TO_A_LOST_YES = (
     "state = 'awaiting_confirmation' AND promised_at IS NULL AND taken_over_by IS NULL"
-    " AND (SELECT kind FROM events WHERE conversation_id = conversations.id ORDER BY id DESC LIMIT 1)"
-    " IN ('message_in', 'model_call')"
+    " AND (SELECT kind FROM events WHERE conversation_id = conversations.id ORDER BY id DESC LIMIT 1) = 'confirmed'"
 )
 DUE_A_LATE_CONFIRMATION = "state = 'awaiting_confirmation' AND promised_at IS NOT NULL"
 DUE_THE_REMINDER = f"{WAITING_FOR_THE_CUSTOMER} AND reminded_at IS NULL AND updated_at <= :remind_before"
@@ -712,7 +736,7 @@ def _confirm_late(conversation: Conversation) -> None:
     if "pending" in saved:
         return  # the outbox is still sending it, and nothing here would make that faster
     flagged_before = conversation.flagged
-    answers = _confirm(conversation, Understanding("yes"), clock.ist_now())
+    answers = _finish_a_yes(conversation, clock.ist_now())
     if _promise(conversation) == promised:
         return  # a second write went out and has no answer yet: still nothing new to say
     conversation.promised_at = None
@@ -720,25 +744,24 @@ def _confirm_late(conversation: Conversation) -> None:
 
 
 def _answer_a_lost_yes(conversation: Conversation) -> None:
-    """The app was stopped while handling a message in this chat. If it was a yes, carry on from it.
+    """The app was stopped after this chat's customer said yes and before they were answered. Carry on from that yes.
 
-    A write is saved in the outbox only after a customer's yes to exactly that
-    read-back. So if the first write of this chat's read-back is there, the
-    message that was cut off was that yes. (Or another chat about the same
-    delivery got the same yes earlier. Then the booking is made all the same,
-    and saying so is true.) The customer is not asked again.
+    The yes is on record with the exact writes it covers (_confirm). Only
+    those are finished here, and only if they are still what this chat has
+    read back. What other chats about the same delivery have written says
+    nothing about this customer's answer. The customer is not asked again.
     """
-    action, payload = _writes_for(conversation)[0]
-    status = outbox.status_of(conversation.tenant, conversation.ndr_id, action, payload)
-    if status is None:
-        return  # no write for this read-back was saved, so nothing says the message was a yes
+    writes = _writes_for(conversation)
+    if _last_yes(conversation) != json.loads(json.dumps(writes)):
+        return  # the yes on record was to something else
+    action, payload = writes[0]
     flagged_before = conversation.flagged
-    if status == "pending":
+    if outbox.status_of(conversation.tenant, conversation.ndr_id, action, payload) == "pending":
         # The outbox is still sending it, and has just tried in this round. Say what the yes would have been told.
         conversation.promised_at = db.now()
         answers = [_say(conversation, "not_confirmed_yet")]
     else:
-        answers = _confirm(conversation, Understanding("yes"), clock.ist_now())
+        answers = _finish_a_yes(conversation, clock.ist_now())
     _save_what_the_timer_did(conversation, answers, flagged_before)
 
 

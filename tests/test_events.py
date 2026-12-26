@@ -32,6 +32,7 @@ def test_a_chat_is_on_record_in_the_order_it_happened(fake_tms):
         "decided",
         "reply_out",  # the read-back
         "message_in",  # "yes"
+        "confirmed",  # the yes, with the write it covers, on record before the TMS is told
         "step_saved",
         "step_result",
         "decided",
@@ -41,12 +42,14 @@ def test_a_chat_is_on_record_in_the_order_it_happened(fake_tms):
     assert timeline[2]["detail"] == {"text": "tomorrow evening"}
     read_back = {"intent": "reattempt", "step": "collect", "state": "awaiting_confirmation", "language": "en", "path": "rule"}
     assert timeline[3]["detail"] == read_back
-    assert timeline[6]["detail"] == {"action": "reattempt", "payload": {"date": TOMORROW, "slot": "evening"}}
-    assert timeline[7]["detail"]["result"] == "done"
-    assert timeline[8]["detail"] == {"intent": "yes", "step": "confirm", "state": "closed", "language": "en", "path": "rule"}
+    assert timeline[6]["detail"] == {"writes": [["reattempt", {"date": TOMORROW, "slot": "evening"}]]}
+    assert timeline[7]["detail"] == {"action": "reattempt", "payload": {"date": TOMORROW, "slot": "evening"}}
+    assert timeline[8]["detail"]["result"] == "done"
+    assert timeline[9]["detail"] == {"intent": "yes", "step": "confirm", "state": "closed", "language": "en", "path": "rule"}
     assert timeline[0]["detail"] == {"awb": "AWB1", "reason_code": "CUSTOMER_NOT_REACHABLE", "language": "en"}
     assert timeline[2]["conversation_id"] == conversation_id
-    assert timeline[6]["conversation_id"] is None  # an outbox step belongs to the NDR, not to one chat
+    assert timeline[6]["conversation_id"] == conversation_id  # a yes belongs to the chat it was said in
+    assert timeline[7]["conversation_id"] is None  # an outbox step belongs to the NDR, not to one chat
 
 
 def test_a_lost_answer_and_the_later_resend_are_both_on_record(fake_tms):
@@ -77,7 +80,7 @@ def test_each_failed_delivery_has_its_own_timeline(fake_tms):
     conversation.start(fake_tms.ndrs["AWB2"], GOOD_KEY)
 
     assert kinds("NDR-AWB2") == ["started", "reply_out"]
-    assert len(kinds("NDR-AWB1")) == 10
+    assert len(kinds("NDR-AWB1")) == 11
 
 
 @pytest.mark.parametrize("change", ["UPDATE events SET kind = 'something else'", "DELETE FROM events"])
@@ -88,7 +91,7 @@ def test_the_database_refuses_to_change_or_delete_an_event(fake_tms, change):
         with db.transaction() as connection:
             connection.execute(change)
 
-    assert len(kinds()) == 10
+    assert len(kinds()) == 11
 
 
 def test_the_api_key_is_never_written_into_an_event(fake_tms):

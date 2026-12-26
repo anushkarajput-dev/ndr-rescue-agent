@@ -8,7 +8,7 @@ import json
 from datetime import datetime
 from statistics import median
 
-from app import db, events
+from app import db, events, outbox
 
 PAGE_SIZE = 50
 
@@ -79,22 +79,28 @@ def numbers(tenant: str | None) -> dict:
     """The four numbers at the top of the console, for one TMS account.
 
         contacted         failed deliveries we wrote to the customer about
-        resolved          of those, the ones whose outcome the TMS has confirmed in full
+        resolved          of those, the ones where what the customer said yes to is done in full
         rescued           of the resolved, the ones that are not a return to the seller
         time to resolve   from our first message to the TMS confirming: the middle value
 
-    They are read from the event history, as one row for each failed delivery:
-    when its first chat opened, and the last thing on record about a write for
-    it. A delivery is resolved only if that last thing is the TMS confirming a
-    write. So a new address followed by a re-attempt the TMS refused is not
-    resolved, and neither is a write that is still waiting for its answer. An
+    There is one row for each failed delivery. A customer's yes is on record
+    with the writes it covers, and a delivery is resolved when the TMS has
+    confirmed every write of one such yes. So a new address whose re-attempt
+    was refused, is still waiting, or was never sent is not resolved. An
     opt-out is a write too, and is left out, because it is not an outcome for
     the delivery.
+
+    A delivery with no yes on record is from before a yes was recorded. For
+    it, the last thing on record about a write decides: resolved if that is
+    the TMS confirming one.
     """
     with db.transaction() as connection:
         deliveries = connection.execute(
             "SELECT ndr_id, MIN(at) AS opened_at FROM events WHERE tenant = ? AND kind = 'started' GROUP BY ndr_id",
             (tenant,),
+        ).fetchall()
+        yeses = connection.execute(
+            "SELECT ndr_id, detail FROM events WHERE tenant = ? AND kind = 'confirmed' ORDER BY id", (tenant,)
         ).fetchall()
         last_writes = connection.execute(
             "SELECT ndr_id, kind, at, detail FROM events WHERE id IN ("
@@ -102,14 +108,27 @@ def numbers(tenant: str | None) -> dict:
             "   AND json_extract(detail, '$.action') != 'opt-out' GROUP BY ndr_id)",
             (tenant,),
         ).fetchall()
-    confirmed = {}  # failed delivery -> when its last write was confirmed, and what the write was
-    for write in last_writes:
-        detail = json.loads(write["detail"])
-        if write["kind"] == "step_result" and detail["result"] == "done":
-            confirmed[write["ndr_id"]] = (write["at"], detail["action"])
-    resolved = [delivery for delivery in deliveries if delivery["ndr_id"] in confirmed]
-    rescued = [delivery for delivery in resolved if confirmed[delivery["ndr_id"]][1] != "rto"]
-    minutes = [_minutes_between(delivery["opened_at"], confirmed[delivery["ndr_id"]][0]) for delivery in resolved]
+        saved = connection.execute("SELECT idempotency_key, status FROM outbox WHERE tenant = ?", (tenant,)).fetchall()
+    status = {write["idempotency_key"]: write["status"] for write in saved}
+    last_write = {write["ndr_id"]: {**dict(write), **json.loads(write["detail"])} for write in last_writes}
+    plans = {}  # failed delivery -> each set of writes a customer said yes to, oldest first
+    for yes in yeses:
+        plans.setdefault(yes["ndr_id"], []).append(json.loads(yes["detail"])["writes"])
+
+    def actions_done(ndr_id: str) -> list[str] | None:
+        """The actions that resolved this delivery. None if it is not resolved."""
+        if ndr_id not in plans:
+            last = last_write.get(ndr_id)
+            confirmed = last and last["kind"] == "step_result" and last["result"] == "done"
+            return [last["action"]] if confirmed else None
+        for plan in reversed(plans[ndr_id]):
+            if all(status.get(outbox.idempotency_key(tenant, ndr_id, action, body)) == "done" for action, body in plan):
+                return [action for action, body in plan]
+        return None
+
+    resolved = [delivery for delivery in deliveries if actions_done(delivery["ndr_id"])]
+    rescued = [delivery for delivery in resolved if "rto" not in actions_done(delivery["ndr_id"])]
+    minutes = [_minutes_between(delivery["opened_at"], last_write[delivery["ndr_id"]]["at"]) for delivery in resolved]
     return {
         "contacted": len(deliveries),
         "resolved": len(resolved),

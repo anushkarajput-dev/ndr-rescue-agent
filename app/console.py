@@ -38,6 +38,7 @@ EVENTS = {
     "message_in": "Customer wrote",
     "model_call": "Model asked",
     "decided": "Assistant decided",
+    "confirmed": "Customer said yes",
     "flagged": "Flagged for the desk",
     "reply_out": "Assistant replied",
     "reminder": "Reminder sent",
