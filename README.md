@@ -54,6 +54,7 @@ The conversation works end to end. The assistant reads and answers in English, H
 | wants to pay online | reads it back and waits for a yes | `payment-mode` |
 | did not order it, or does not want it | reads the return back, with no persuading, and waits for a yes | `rto`, with the reason |
 | says STOP | confirms once and never messages again | `opt-out`, at once |
+| asks for something else after the outcome is written | says what stands and that the team will be in touch, and flags the chat for the desk | nothing |
 | asks for money off, is angry, or is off topic | answers in one line | nothing |
 
 Nothing is written before the customer says yes, except an opt-out. A Sunday, a day more than three days ahead, or a time of day that is already over is never booked: the assistant says why and offers the nearest day and time that can be booked. A pincode that is not six digits is refused and never repaired, and one the courier does not deliver to is asked for again. A second message the assistant cannot understand flags the chat for the operations desk.
