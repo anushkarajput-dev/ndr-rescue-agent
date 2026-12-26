@@ -32,9 +32,17 @@ def test_after_an_opt_out_nothing_is_ever_said_again(intent):
     assert next_step("opted_out", intent) == "stay_silent"
 
 
-@pytest.mark.parametrize("intent", [intent for intent in INTENTS if intent != "opt_out"])
+ASKS_FOR_A_CHANGE = ["reattempt", "address", "pincode", "landmark", "address_wanted", "prepaid", "refuse"]
+
+
+@pytest.mark.parametrize("intent", [intent for intent in INTENTS if intent not in ASKS_FOR_A_CHANGE + ["opt_out"]])
 def test_a_closed_chat_only_states_what_was_done(intent):
     assert next_step("closed", intent) == "say_status"
+
+
+@pytest.mark.parametrize("intent", ASKS_FOR_A_CHANGE)
+def test_asking_a_closed_chat_for_something_else_is_passed_to_the_desk(intent):
+    assert next_step("closed", intent) == "refer_to_desk"
 
 
 @pytest.mark.parametrize("state", [state for state in STATES if state != "opted_out"])
@@ -112,6 +120,6 @@ def test_wanting_another_address_is_asked_for_it_until_the_chat_is_over():
         "ask_for_address",
         "ask_for_address",
         "ask_for_address",
-        "say_status",
+        "refer_to_desk",
         "stay_silent",
     ]

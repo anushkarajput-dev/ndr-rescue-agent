@@ -8,7 +8,7 @@ The states:
     open                    nothing is waiting for a yes
     awaiting_confirmation   something was read back and waits for a yes or a no
     awaiting_pincode        an address is held and its pincode is missing or wrong
-    closed                  one outcome has been written to the TMS
+    closed                  one outcome has been written to the TMS. Asking for another one is passed to the desk
     opted_out               the customer said STOP
 """
 
@@ -20,13 +20,13 @@ TABLE = {
     "opt_out":   ("opt_out",         "opt_out",             "opt_out",         "opt_out",    "stay_silent"),
     "yes":       ("ask_day_and_slot", "confirm",            "ask_for_pincode", "say_status", "stay_silent"),
     "no":        ("help",            "start_again",         "ask_for_pincode", "say_status", "stay_silent"),
-    "reattempt": ("collect",         "collect",             "collect",         "say_status", "stay_silent"),
-    "address":   ("collect",         "collect",             "collect",         "say_status", "stay_silent"),
-    "pincode":   ("help",            "collect",             "collect",         "say_status", "stay_silent"),
-    "landmark":  ("help",            "collect",             "collect",         "say_status", "stay_silent"),
-    "address_wanted": ("ask_for_address", "ask_for_address", "ask_for_address", "say_status", "stay_silent"),
-    "prepaid":   ("offer_prepaid",   "offer_prepaid",       "offer_prepaid",   "say_status", "stay_silent"),
-    "refuse":    ("offer_return",    "offer_return",        "offer_return",    "say_status", "stay_silent"),
+    "reattempt": ("collect",         "collect",             "collect",         "refer_to_desk", "stay_silent"),
+    "address":   ("collect",         "collect",             "collect",         "refer_to_desk", "stay_silent"),
+    "pincode":   ("help",            "collect",             "collect",         "refer_to_desk", "stay_silent"),
+    "landmark":  ("help",            "collect",             "collect",         "refer_to_desk", "stay_silent"),
+    "address_wanted": ("ask_for_address", "ask_for_address", "ask_for_address", "refer_to_desk", "stay_silent"),
+    "prepaid":   ("offer_prepaid",   "offer_prepaid",       "offer_prepaid",   "refer_to_desk", "stay_silent"),
+    "refuse":    ("offer_return",    "offer_return",        "offer_return",    "refer_to_desk", "stay_silent"),
     "demand":    ("decline_demand",  "decline_demand",      "decline_demand",  "say_status", "stay_silent"),
     "abuse":     ("close_politely",  "close_politely",      "close_politely",  "say_status", "stay_silent"),
     "off_topic": ("steer_back",      "ask_yes_or_no",       "ask_for_pincode", "say_status", "stay_silent"),

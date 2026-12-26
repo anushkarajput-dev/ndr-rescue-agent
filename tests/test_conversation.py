@@ -801,8 +801,54 @@ def test_a_message_after_the_chat_has_closed_gets_what_was_done_and_writes_nothi
     say(chat, "yes")
     writes = len(fake_tms.write_keys)
 
-    for later in ["hello", "yes", "tomorrow evening", "I want to pay online", "You are all useless"]:
+    for later in ["hello", "yes", "You are all useless"]:
         assert say(chat, later) == status
+    assert chat_row(chat).flagged is None
+    assert len(fake_tms.write_keys) == writes
+
+
+def test_asking_for_another_slot_after_the_booking_changes_nothing_and_tells_the_desk(fake_tms, chat):
+    say(chat, "tomorrow evening")
+    say(chat, "yes")
+
+    reply = say(chat, "Please come on Friday morning instead")
+
+    assert reply == "Your delivery is already booked for Thursday, 24 Dec in the evening. " + english("already_arranged")
+    assert (chat_row(chat).state, chat_row(chat).flagged) == ("closed", "asked to change a saved outcome")
+    assert written(fake_tms) == ["REATTEMPT_SCHEDULED"]
+
+
+def test_asking_again_for_what_is_already_booked_is_not_a_change(fake_tms, chat):
+    say(chat, "tomorrow evening")
+    say(chat, "yes")
+
+    assert say(chat, "tomorrow evening") == "Your delivery is already booked for Thursday, 24 Dec in the evening."
+    assert chat_row(chat).flagged is None
+
+
+@pytest.mark.parametrize(
+    "request_text, later, told_the_desk",
+    [
+        (ADDRESS, "tomorrow evening", True),
+        (ADDRESS, "I want to pay online", True),
+        ("I want to pay online", "I want to pay online", False),
+        ("I want to pay online", "Please cancel this order", True),
+        ("Please cancel this order", "Please cancel this order", False),
+        ("Please cancel this order", "tomorrow evening", True),
+    ],
+)
+def test_only_asking_for_something_else_after_the_outcome_is_passed_to_the_desk(
+    fake_tms, chat, request_text, later, told_the_desk
+):
+    say(chat, request_text)
+    say(chat, "yes")
+    writes = len(fake_tms.write_keys)
+
+    reply = say(chat, later)
+
+    assert (english("already_arranged") in reply) is told_the_desk
+    assert (chat_row(chat).flagged == "asked to change a saved outcome") is told_the_desk
+    assert chat_row(chat).state == "closed"
     assert len(fake_tms.write_keys) == writes
 
 

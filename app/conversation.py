@@ -567,6 +567,34 @@ def _say_status(conversation: Conversation, said: Understanding, now: datetime) 
     return [_say(conversation, f"status_{conversation.proposal}", **_words(conversation))]
 
 
+def _refer_to_desk(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
+    """The chat is closed and the customer asks for something else. Change nothing: say what stands, and tell the desk.
+
+    The outcome is already with the TMS and cannot be changed from a chat. A
+    person can, so the chat is flagged and the customer is told the team will
+    be in touch. Asking again for what was already done is not a change, and
+    gets the status alone.
+    """
+    status = _say_status(conversation, said, now)
+    if _asks_for_what_was_done(conversation, said, now):
+        return status
+    conversation.flagged = "asked to change a saved outcome"
+    return [" ".join(status + [_say(conversation, "already_arranged")])]
+
+
+def _asks_for_what_was_done(conversation: Conversation, said: Understanding, now: datetime) -> bool:
+    """True if the message asks for the outcome this chat already has: the same day and slot, a return, or prepaid."""
+    if said.intent == "refuse":
+        return conversation.proposal == "rto"
+    if said.intent == "prepaid":
+        return conversation.proposal == "prepaid"
+    if said.intent != "reattempt" or conversation.proposed_date is None:
+        return False
+    same_day = not said.day_word or dates.wanted_date(said.day_word, now.date()) == conversation.proposed_date
+    same_slot = not said.slot or said.slot == conversation.proposed_slot
+    return same_day and same_slot
+
+
 def _ask_day_and_slot(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
     """A bare yes with nothing to say yes to."""
     return [_say(conversation, "ask_day_and_slot")]
@@ -611,6 +639,7 @@ STEPS = {
     "opt_out": _opt_out,
     "stay_silent": _stay_silent,
     "say_status": _say_status,
+    "refer_to_desk": _refer_to_desk,
     "ask_day_and_slot": _ask_day_and_slot,
     "steer_back": _steer_back,
     "help": _help,
