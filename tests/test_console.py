@@ -19,7 +19,7 @@ from app import background, config, conversation, db, desk, events, replies, ses
 from app.conversation import handle_message
 from app.main import app
 from app.tms import MAX_ATTEMPTS, tenant_of
-from tests.fake_tms import GOOD_KEY
+from tests.fake_tms import GOOD_KEY, error
 from tests.threads import at_the_same_moment
 
 EMAIL, PASSWORD = "desk@dellivery.example", "only-for-these-tests"
@@ -489,6 +489,24 @@ def test_a_delivery_booked_and_then_opted_out_of_still_counts_as_rescued(fake_tm
     assert (numbers["resolved"], numbers["rescued"]) == (1, 1)
 
 
+def test_a_new_address_whose_re_attempt_the_tms_refused_is_not_counted_as_resolved(fake_tms, monkeypatch):
+    chat = new_chat(fake_tms, "AWB-HALF", reason_code="ADDRESS_ISSUE")
+    apply = fake_tms._apply
+
+    def refuse_the_re_attempt(awb, action, body):
+        return error(422, "SLOT_FULL") if action == "reattempt" else apply(awb, action, body)
+
+    monkeypatch.setattr(fake_tms, "_apply", refuse_the_re_attempt)
+    say(chat, "Flat 12, Lake View, near City Library, pincode 400021. Please come tomorrow morning")
+    say(chat, "Yes, correct")
+
+    assert [entry["event"] for entry in fake_tms.shipments["AWB-HALF"]["timeline"][1:]] == ["ADDRESS_UPDATED"]
+    assert row(chat)["state"] == "open"
+    numbers = desk.numbers(TENANT)
+    assert (numbers["contacted"], numbers["resolved"], numbers["rescued"], numbers["rescued_percent"]) == (1, 0, 0, 0)
+    assert desk.chats(TENANT, status="resolved")[1] == 0  # the number and the Resolved filter agree
+
+
 # One chat
 
 
@@ -553,6 +571,16 @@ def test_a_chat_whose_customer_said_stop_during_a_takeover_can_only_be_handed_ba
 
 
 # Takeover
+
+
+def test_nobody_at_the_desk_can_write_in_another_chat_of_a_shipment_whose_customer_said_stop(fake_tms, taken):
+    handle_message(taken, "hello")  # while a person has the chat, the message is only put on record
+    other = new_chat(fake_tms, "AWB1")
+    say_stop = handle_message(other, "STOP")
+
+    assert other != taken and say_stop == [english("opted_out")]
+    assert conversation.desk_reply(taken, TENANT, EMAIL, "We can come tomorrow") == "opted_out"
+    assert "desk_reply" not in kinds(taken)
 
 
 def test_taking_a_chat_over_marks_it_and_puts_on_record_who_did(taken):

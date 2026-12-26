@@ -90,7 +90,7 @@ def start(ndr: dict, api_key: str) -> tuple[str, list[str]]:
 
     If this NDR already has a conversation the customer has not answered yet,
     that one is returned and no second one is made. If the customer has opted
-    out, nothing is sent at all.
+    out of this shipment, in any chat about it, nothing is sent at all.
 
     The order is someone else's data, so each part is read with tms.field,
     which gives None for anything missing. Only the two ids are needed.
@@ -111,8 +111,8 @@ def start(ndr: dict, api_key: str) -> tuple[str, list[str]]:
             "SELECT id, state,"
             "       EXISTS (SELECT 1 FROM events WHERE events.conversation_id = conversations.id"
             "               AND events.kind = 'message_in') AS answered"
-            " FROM conversations WHERE tenant = ? AND ndr_id = ?",
-            (tenant, ndr_id),
+            " FROM conversations WHERE tenant = ? AND (ndr_id = ? OR (awb = ? AND state = 'opted_out'))",
+            (tenant, ndr_id, awb),
         ).fetchall()
         for row in earlier:
             if row["state"] == "opted_out":
@@ -204,6 +204,9 @@ def _act_on(conversation: Conversation, text: str, reading: reader.Reading, now:
 
     with db.transaction() as connection:
         _save(connection, conversation)
+        if conversation.state != "opted_out" and _is_silenced(connection, conversation):
+            # STOP came in through another chat about this shipment while this message was being handled.
+            conversation.state, answers = "opted_out", []
         decided = {"intent": said.intent, "step": step, "state": conversation.state, "language": conversation.language}
         _record(connection, conversation, "decided", **decided, path=reading.path)
         if conversation.flagged != flagged_before:
@@ -245,6 +248,8 @@ def _after_a_failure(conversation_id: str, error: Exception, asked_to_stop: bool
             "UPDATE conversations SET state = ?, flagged = ?, updated_at = ? WHERE id = ?",
             (conversation.state, conversation.flagged, db.now(), conversation.id),
         )
+        if asked_to_stop:
+            _silence_the_other_chats(connection, conversation)
         _record(connection, conversation, "flagged", reason=conversation.flagged, error=type(error).__name__)
         _record(connection, conversation, "reply_out", text=reply)
     return [reply]
@@ -497,8 +502,15 @@ def _close_politely(conversation: Conversation, said: Understanding, now: dateti
 
 
 def _opt_out(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
-    """The customer said STOP. The one write that needs no yes. After it, nothing is ever sent again."""
+    """The customer said STOP. The one write that needs no yes. After it, nothing is ever sent again.
+
+    STOP is for the shipment, not for one chat. The other chats about the
+    shipment are silenced first, before the TMS is told, so that none of them
+    answers or reminds the customer in the meantime.
+    """
     conversation.state = "opted_out"
+    with db.transaction() as connection:
+        _silence_the_other_chats(connection, conversation)
     with _tms_client(conversation) as client:
         if client is None:
             conversation.flagged = "opt-out not sent to the TMS"
@@ -509,6 +521,20 @@ def _opt_out(conversation: Conversation, said: Understanding, now: datetime) -> 
 
 def _stay_silent(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
     return []
+
+
+def _silence_the_other_chats(connection, conversation: Conversation) -> None:
+    """Mark every other chat of this account about the same shipment as opted out."""
+    connection.execute(
+        "UPDATE conversations SET state = 'opted_out' WHERE tenant = ? AND awb = ? AND id != ?",
+        (conversation.tenant, conversation.awb, conversation.id),
+    )
+
+
+def _is_silenced(connection, conversation: Conversation) -> bool:
+    """True if the database has this chat as opted out, whatever the copy in hand says."""
+    row = connection.execute("SELECT state FROM conversations WHERE id = ?", (conversation.id,)).fetchone()
+    return row["state"] == "opted_out"
 
 
 def _say_status(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
@@ -720,6 +746,8 @@ def _save_what_the_timer_did(conversation: Conversation, answers: list[str], fla
     """Save a chat the timer has moved on. What it tells the customer goes into the history, marked as late."""
     with db.transaction() as connection:
         _save(connection, conversation)
+        if conversation.state != "opted_out" and _is_silenced(connection, conversation):
+            answers = []  # STOP came in through another chat about this shipment in the meantime
         if conversation.flagged != flagged_before:
             _record(connection, conversation, "flagged", reason=conversation.flagged)
         for answer in answers:
@@ -878,8 +906,11 @@ def _load(conversation_id: str) -> Conversation | None:
 
 
 def _save(connection, conversation: Conversation) -> None:
+    # A chat that a STOP has silenced stays silenced. A message that was being
+    # handled in it at that moment must not put its old state back.
     connection.execute(
-        "UPDATE conversations SET language = ?, state = ?, proposal = ?, proposed_date = ?, proposed_slot = ?,"
+        "UPDATE conversations SET language = ?, state = CASE WHEN state = 'opted_out' THEN state ELSE ? END,"
+        " proposal = ?, proposed_date = ?, proposed_slot = ?,"
         " line1 = ?, landmark = ?, pincode = ?, refusal = ?, flagged = ?, unclear_replies = ?, promised_at = ?,"
         " places = ?, updated_at = ?"
         " WHERE id = ?",

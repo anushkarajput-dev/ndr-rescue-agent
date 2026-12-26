@@ -1075,3 +1075,18 @@ def test_a_yes_that_is_still_being_handled_is_not_taken_for_a_lost_one(cut_off, 
 
     assert late_words(cut_off) == []
     assert "could not be followed up" not in production_logs.getvalue()
+
+
+# STOP in another chat about the same shipment
+
+
+def test_no_reminder_goes_to_a_chat_whose_customer_said_stop_in_another_chat(fake_tms, chat, later):
+    say(chat, "tomorrow evening")  # this chat is waiting for a yes, so a reminder would be due
+    other, _ = conversation.start(fake_tms.ndrs["AWB1"], GOOD_KEY)
+    say(other, "STOP")
+
+    later(hours=3)
+
+    assert other != chat
+    assert reminders(chat) == [] and flags(chat) == []
+    assert row(chat)["state"] == "opted_out"

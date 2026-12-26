@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app import background, config, conversation, events, replies, understand
+from app import background, config, conversation, events, reader, replies, understand
 from app.conversation import handle_message
 from app.tms import MAX_ATTEMPTS, tenant_of
 from tests.fake_model import answer
@@ -712,6 +712,53 @@ def test_no_new_chat_is_opened_for_a_customer_who_opted_out(fake_tms, chat):
     say(chat, "STOP")
 
     same_chat, messages = conversation.start(fake_tms.ndrs["AWB1"], GOOD_KEY)
+
+    assert (same_chat, messages) == (chat, [])
+
+
+def second_chat(fake_tms, first):
+    """Another chat about the same failed delivery. One is only made once the customer has answered in the first."""
+    say(first, "hello")
+    other, _ = conversation.start(fake_tms.ndrs["AWB1"], GOOD_KEY)
+    assert other != first
+    return other
+
+
+def test_stop_in_one_chat_silences_every_chat_about_the_shipment(fake_tms, chat):
+    other = second_chat(fake_tms, chat)
+    say(chat, "tomorrow evening")  # the first chat is now waiting for a yes
+
+    assert say(other, "STOP") == english("opted_out")
+
+    assert handle_message(chat, "yes") == []
+    assert (chat_row(chat).state, chat_row(other).state) == ("opted_out", "opted_out")
+    assert written(fake_tms) == ["CUSTOMER_OPTED_OUT"]
+
+
+def test_a_stop_that_arrives_while_another_chat_is_being_answered_still_wins(fake_tms, chat, monkeypatch):
+    other = second_chat(fake_tms, chat)
+    say(chat, "tomorrow evening")
+    read, arrived = reader.read, []
+
+    def stop_arrives_meanwhile(text, chat_being_read):
+        if not arrived:
+            arrived.append(True)
+            handle_message(other, "STOP")
+        return read(text, chat_being_read)
+
+    monkeypatch.setattr(reader, "read", stop_arrives_meanwhile)
+
+    assert handle_message(chat, "yes") == []
+    assert chat_row(chat).state == "opted_out"
+    assert written(fake_tms) == ["CUSTOMER_OPTED_OUT"]
+    assert handle_message(chat, "tomorrow evening") == []
+
+
+def test_no_new_chat_is_opened_when_the_same_shipment_fails_again_after_a_stop(fake_tms, chat):
+    say(chat, "STOP")
+    failed_again = {**fake_tms.ndrs["AWB1"], "ndr_id": "NDR-AWB1-AGAIN"}
+
+    same_chat, messages = conversation.start(failed_again, GOOD_KEY)
 
     assert (same_chat, messages) == (chat, [])
 

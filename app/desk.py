@@ -79,28 +79,37 @@ def numbers(tenant: str | None) -> dict:
     """The four numbers at the top of the console, for one TMS account.
 
         contacted         failed deliveries we wrote to the customer about
-        resolved          of those, the ones with an outcome the TMS has confirmed
+        resolved          of those, the ones whose outcome the TMS has confirmed in full
         rescued           of the resolved, the ones that are not a return to the seller
         time to resolve   from our first message to the TMS confirming: the middle value
 
     They are read from the event history, as one row for each failed delivery:
-    when its first chat opened, when the TMS last confirmed a write for it, and
-    whether that write was a return. An opt-out is a write too, and is left
-    out, because it is not an outcome for the delivery.
+    when its first chat opened, and the last thing on record about a write for
+    it. A delivery is resolved only if that last thing is the TMS confirming a
+    write. So a new address followed by a re-attempt the TMS refused is not
+    resolved, and neither is a write that is still waiting for its answer. An
+    opt-out is a write too, and is left out, because it is not an outcome for
+    the delivery.
     """
     with db.transaction() as connection:
         deliveries = connection.execute(
-            "SELECT MIN(s.at) AS opened_at, MAX(r.at) AS resolved_at,"
-            "       MAX(json_extract(r.detail, '$.action') = 'rto') AS returned"
-            " FROM events s LEFT JOIN events r"
-            "   ON r.tenant = s.tenant AND r.ndr_id = s.ndr_id AND r.kind = 'step_result'"
-            "  AND json_extract(r.detail, '$.result') = 'done' AND json_extract(r.detail, '$.action') != 'opt-out'"
-            " WHERE s.tenant = ? AND s.kind = 'started' GROUP BY s.ndr_id",
+            "SELECT ndr_id, MIN(at) AS opened_at FROM events WHERE tenant = ? AND kind = 'started' GROUP BY ndr_id",
             (tenant,),
         ).fetchall()
-    resolved = [delivery for delivery in deliveries if delivery["resolved_at"]]
-    rescued = [delivery for delivery in resolved if not delivery["returned"]]
-    minutes = [_minutes_between(delivery["opened_at"], delivery["resolved_at"]) for delivery in resolved]
+        last_writes = connection.execute(
+            "SELECT ndr_id, kind, at, detail FROM events WHERE id IN ("
+            "   SELECT MAX(id) FROM events WHERE tenant = ? AND kind IN ('step_saved', 'step_result')"
+            "   AND json_extract(detail, '$.action') != 'opt-out' GROUP BY ndr_id)",
+            (tenant,),
+        ).fetchall()
+    confirmed = {}  # failed delivery -> when its last write was confirmed, and what the write was
+    for write in last_writes:
+        detail = json.loads(write["detail"])
+        if write["kind"] == "step_result" and detail["result"] == "done":
+            confirmed[write["ndr_id"]] = (write["at"], detail["action"])
+    resolved = [delivery for delivery in deliveries if delivery["ndr_id"] in confirmed]
+    rescued = [delivery for delivery in resolved if confirmed[delivery["ndr_id"]][1] != "rto"]
+    minutes = [_minutes_between(delivery["opened_at"], confirmed[delivery["ndr_id"]][0]) for delivery in resolved]
     return {
         "contacted": len(deliveries),
         "resolved": len(resolved),
