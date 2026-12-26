@@ -263,7 +263,7 @@ def test_the_demo_button_is_offered_and_works_only_when_it_is_switched_on(strang
 
     monkeypatch.setattr(config, "DEMO_SIGN_IN", True)
 
-    assert "Continue with the demo account" in stranger.get("/sign-in").text
+    assert "Explore the demo" in stranger.get("/sign-in").text
     assert stranger.post("/sign-in/demo").headers["location"] == "/console"
     assert stranger.get("/console").status_code == 200
 
@@ -527,6 +527,29 @@ def test_the_chat_page_shows_the_conversation_and_the_timeline_of_the_delivery(b
 def test_a_chat_that_does_not_exist_is_a_404(browser):
     assert browser.get("/console/chats/no-such-chat").status_code == 404
     assert browser.post("/console/chats/no-such-chat/take-over").status_code == 404
+
+
+def test_awb_search_carries_the_list_context_through_case_actions(browser, fake_tms, chat):
+    new_chat(fake_tms, "AWB-OTHER")
+    query = "?status=open&awb=awb1&page=1"
+    case_url = f"/console/chats/{chat}"
+    listing = browser.get(f"/console{query}").text
+    assert "AWB1" in listing and "AWB-OTHER" not in listing
+    assert f'{case_url}?status=open&amp;awb=awb1&amp;page=1' in listing
+
+    action = browser.post(f"{case_url}/take-over{query}")
+    assert action.headers["location"] == f"{case_url}{query}"
+    assert '/console?status=open&amp;awb=awb1&amp;page=1' in browser.get(action.headers["location"]).text
+
+
+def test_rejected_desk_reply_explains_the_handoff_and_keeps_the_draft(browser, taken):
+    conversation.hand_back(taken, TENANT, EMAIL)
+    response = browser.post(f"/console/chats/{taken}/reply", data={"text": "We can check that for you."})
+
+    assert response.status_code == 409
+    assert "This conversation is back with the assistant." in response.text
+    assert "We can check that for you." in response.text
+    assert "desk_reply" not in kinds(taken)
 
 
 def test_the_buttons_on_the_chat_page_take_over_write_and_hand_back(browser, chat):

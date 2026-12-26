@@ -1,47 +1,93 @@
 {% extends "base.html" %}
 {% block title %}{{ chat.awb }}{% endblock %}
 {% block page %}
-<p><a href="/console">Back to deliveries</a>{% if customer_view() %} | <a href="/chat/{{ chat.id }}" target="_blank" rel="noopener">Open customer view</a>{% endif %}</p>
-<div class="heading">
+{% set case_url = "/console/chats/" ~ chat.id %}
+{% set can_reply = chat.taken_over_by and chat.state != "opted_out" %}
+<nav class="case-links" aria-label="Case navigation">
+  <a href="/console{{ listing_query }}">Back to deliveries</a>
+  {% if customer_view() %}<a href="/chat/{{ chat.id }}" target="_blank" rel="noopener">Open customer view</a>{% endif %}
+</nav>
+
+<div class="case-heading" id="case-heading" data-refresh data-refresh-url="{{ case_url }}{{ listing_query }}">
   <div>
     <h1>{{ chat.awb }}</h1>
-    <p class="quiet">{{ chat.customer }} | {{ chat.reason_code | words }} | {{ languages.get(chat.language, chat.language) }}</p>
+    <p class="quiet">{{ chat.customer }} · {{ chat.reason_code | words }} · {{ languages.get(chat.language, chat.language) }}</p>
+    <p>{% include "tags.html" %}</p>
   </div>
   {% if chat.taken_over_by %}
-  <form method="post" action="/console/chats/{{ chat.id }}/hand-back"><button>Hand back</button></form>
+  <form method="post" action="{{ case_url }}/hand-back{{ listing_query }}"><button>Hand back</button></form>
   {% elif chat.state != "opted_out" %}
-  <form method="post" action="/console/chats/{{ chat.id }}/take-over"><button class="main">Take over</button></form>
+  <form method="post" action="{{ case_url }}/take-over{{ listing_query }}"><button class="main">Take over</button></form>
   {% endif %}
 </div>
 
-<div id="live">
-  <p>{% include "tags.html" %}</p>
-
-  <section class="messages">
-    {% for message in chat.messages %}
-    <div class="bubble {{ message.from }}">
-      <small>{{ senders[message.from] }}, {{ message.at | time }}</small>
-      <p>{{ message.detail.text }}</p>
+<div class="case-grid">
+  <section class="panel" aria-labelledby="conversation-heading">
+    <h2 id="conversation-heading">Conversation</h2>
+    <div class="messages" id="case-messages" data-refresh>
+      {% for message in chat.messages %}
+      <div class="bubble {{ message.from }}">
+        <small>{{ senders[message.from] }} · {{ message.at | time }}</small>
+        <p>{{ message.detail.text }}</p>
+      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
+    {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+    <div id="case-composer" data-refresh data-can-reply="{{ 'yes' if can_reply else 'no' }}">
+      {% if can_reply %}
+      <form class="write" method="post" action="{{ case_url }}/reply{{ listing_query }}">
+        <textarea name="text" required maxlength="4000" aria-label="Message to the customer" placeholder="Message to the customer">{{ draft }}</textarea>
+        <button class="main">Send</button>
+      </form>
+      {% endif %}
+      <div class="notice" data-kept-draft{% if can_reply or not draft %} hidden{% endif %}>
+        <label>Unsent draft
+          <textarea rows="3" readonly>{{ draft if not can_reply else '' }}</textarea>
+        </label>
+      </div>
+      <p class="quiet" style="margin-top: 0.75rem;">
+        {% if chat.state == "opted_out" %}The customer has opted out.
+        {% elif can_reply %}You’re replying as the operator.
+        {% else %}The assistant is handling this conversation.{% endif %}
+      </p>
+    </div>
   </section>
 
-  <h2>Timeline</h2>
-  <table class="timeline">
-    {% for event in chat.timeline %}
-    <tr>
-      <td>{{ event.at | time }}</td>
-      <td>{{ events.get(event.kind, event.kind) }}</td>
-      <td>{{ event | details }}</td>
-    </tr>
-    {% endfor %}
-  </table>
+  <section class="panel" aria-labelledby="updates-heading">
+    <h2 id="updates-heading">Courier updates</h2>
+    <div id="case-updates" data-refresh>
+      {% set results = chat.timeline | selectattr("kind", "equalto", "step_result") | list %}
+      <ul class="events">
+        {% for event in results | reverse %}
+        <li>
+          <strong>{{ {
+            "reattempt": "Re-attempt", "address": "Address update", "payment-mode": "Payment change",
+            "rto": "Return to sender", "opt-out": "Opt-out"
+          }.get(event.detail.action, "Courier update") }}</strong>
+          <small>{{ event.at | time }}</small>
+          <p>{{ {
+            "done": "Confirmed", "refused": "Declined by the TMS", "no_answer": "Awaiting confirmation",
+            "gave_up": "Could not confirm"
+          }.get(event.detail.result, event.detail.result | words) }}</p>
+        </li>
+        {% else %}
+        <li class="quiet">No courier results yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <details class="details" open>
+      <summary>Full timeline</summary>
+      <ol class="events" id="case-events" data-refresh>
+        {% for event in chat.timeline %}
+        <li>
+          <strong>{{ events.get(event.kind, event.kind) }}</strong>
+          <small>{{ event.at | time }}</small>
+          {% set detail = event | details %}
+          {% if detail %}<p>{{ detail }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </details>
+  </section>
 </div>
-
-{% if chat.taken_over_by and chat.state != "opted_out" %}
-<form class="write" method="post" action="/console/chats/{{ chat.id }}/reply">
-  <textarea name="text" required maxlength="4000" aria-label="Message to the customer"></textarea>
-  <button class="main">Send</button>
-</form>
-{% endif %}
 {% endblock %}

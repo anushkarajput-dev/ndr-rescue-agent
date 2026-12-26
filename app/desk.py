@@ -31,7 +31,9 @@ REASON = "json_extract(s.detail, '$.reason_code')"
 MESSAGES = {"message_in": "customer", "reply_out": "assistant", "reminder": "assistant", "desk_reply": "desk"}
 
 
-def chats(tenant: str | None, status: str | None = None, reason: str | None = None, page: int = 1) -> tuple[list[dict], int]:
+def chats(
+    tenant: str | None, status: str | None = None, reason: str | None = None, page: int = 1, awb: str = ""
+) -> tuple[list[dict], int]:
     """One page of this account's chats, the most recently active first, and how many match in all."""
     where, values = ["c.tenant = ?"], [tenant]
     if status in STATUSES:
@@ -39,6 +41,9 @@ def chats(tenant: str | None, status: str | None = None, reason: str | None = No
     if reason:
         where.append(f"{REASON} = ?")
         values.append(reason)
+    if awb:
+        where.append("instr(lower(c.awb), lower(?)) > 0")
+        values.append(awb)
     matching = f"{CHATS} WHERE {' AND '.join(where)}"
     with db.transaction() as connection:
         total = connection.execute(f"SELECT COUNT(*) {matching}", values).fetchone()[0]

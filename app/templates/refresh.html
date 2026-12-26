@@ -1,0 +1,42 @@
+<script>
+  const refreshUrl = document.querySelector("[data-refresh-url]")?.dataset.refreshUrl || location.href;
+  let refreshing = false;
+
+  async function refreshConsole() {
+    if (refreshing || document.hidden) return;
+    refreshing = true;
+    try {
+      const response = await fetch(refreshUrl, {cache: "no-store"});
+      if (response.redirected) return location.assign(response.url);
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      for (const region of document.querySelectorAll("[data-refresh]")) {
+        const fresh = page.getElementById(region.id);
+        if (!fresh || region.outerHTML === fresh.outerHTML) continue;
+        const ownershipChanged = region.dataset.canReply !== fresh.dataset.canReply;
+        if (!ownershipChanged && region.contains(document.activeElement)) continue;
+
+        const draft = region.querySelector("textarea")?.value;
+        const editor = fresh.querySelector("textarea[name='text']");
+        if (draft && editor) editor.value = draft;
+        if (draft && !editor) {
+          const kept = fresh.querySelector("[data-kept-draft]");
+          kept.hidden = false;
+          kept.querySelector("textarea").value = draft;
+        }
+
+        const scroll = region.querySelector(".table-scroll")?.scrollLeft;
+        const hadFocus = region.contains(document.activeElement);
+        region.replaceWith(fresh);
+        if (scroll) fresh.querySelector(".table-scroll")?.scrollTo({left: scroll});
+        if (hadFocus && draft && !editor) fresh.querySelector("[data-kept-draft] textarea").focus();
+      }
+    } catch {
+      // Temporary network failures leave the current view available.
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  setInterval(refreshConsole, 10000);
+</script>

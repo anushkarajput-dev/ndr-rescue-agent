@@ -9,7 +9,7 @@ app/conversation.py, under "What the desk does".
 import json
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -48,6 +48,12 @@ EVENTS = {
     "handed_back": "Handed back",
 }
 SENDERS = {"customer": "Customer", "assistant": "Assistant", "desk": "Desk"}
+REPLY_ERRORS = {
+    "opted_out": "The customer opted out. Your draft was kept.",
+    "not_taken_over": "This conversation is back with the assistant. Your draft was kept.",
+    "empty": "Enter a message before sending.",
+    "too_long": "Shorten your message before sending.",
+}
 
 
 def account() -> str | None:
@@ -132,16 +138,22 @@ def sign_out(request: Request) -> RedirectResponse:
 
 @router.get("/console", response_class=HTMLResponse)
 def deliveries(
-    request: Request, email: str = Depends(signed_in), status: str = "", reason: str = "", page: int = 1
+    request: Request, email: str = Depends(signed_in), status: str = "", reason: str = "", page: int = 1,
+    awb: str = "",
 ) -> HTMLResponse:
     """The list of chats, with the four numbers above it."""
-    chats, total = desk.chats(account(), status, reason, page)
+    awb = awb.strip()
+    chats, total = desk.chats(account(), status, reason, page, awb)
     context = {
         "email": email,
         "numbers": desk.numbers(account()),
         "chats": chats,
         "status": status,
         "reason": reason,
+        "awb": awb,
+        "total": total,
+        "demo": config.DEMO_SIGN_IN,
+        "listing_query": _listing_query(request),
         "reasons": desk.reasons(account()),
         "page": max(page, 1),
         "pages": max(1, -(-total // desk.PAGE_SIZE)),  # rounded up
@@ -152,36 +164,53 @@ def deliveries(
 @router.get("/console/chats/{conversation_id}", response_class=HTMLResponse)
 def one_chat(request: Request, conversation_id: str, email: str = Depends(signed_in)) -> HTMLResponse:
     """One chat: the conversation, and the timeline of its delivery."""
+    return _chat_page(request, conversation_id, email)
+
+
+def _listing_query(request: Request) -> str:
+    """Carry list filters through chat links, form actions and redirects."""
+    params = [(key, value) for key in ("status", "reason", "awb", "page") if (value := request.query_params.get(key))]
+    return "?" + urlencode(params) if params else ""
+
+
+def _chat_page(
+    request: Request, conversation_id: str, email: str, error: str = "", draft: str = "", status_code: int = 200
+) -> HTMLResponse:
     chat = desk.chat(account(), conversation_id)
     if chat is None:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "chat.html", {"email": email, "chat": chat})
+    context = {"email": email, "chat": chat, "listing_query": _listing_query(request), "error": error, "draft": draft}
+    return templates.TemplateResponse(request, "chat.html", context, status_code=status_code)
 
 
 # The buttons on a chat's page
 
 
 @router.post("/console/chats/{conversation_id}/take-over")
-def take_over(conversation_id: str, email: str = Depends(signed_in)) -> RedirectResponse:
-    return _back_to_the_chat(conversation_id, conversation.take_over(conversation_id, account(), email))
+def take_over(request: Request, conversation_id: str, email: str = Depends(signed_in)) -> RedirectResponse:
+    return _back_to_the_chat(request, conversation_id, conversation.take_over(conversation_id, account(), email))
 
 
 @router.post("/console/chats/{conversation_id}/hand-back")
-def hand_back(conversation_id: str, email: str = Depends(signed_in)) -> RedirectResponse:
-    return _back_to_the_chat(conversation_id, conversation.hand_back(conversation_id, account(), email))
+def hand_back(request: Request, conversation_id: str, email: str = Depends(signed_in)) -> RedirectResponse:
+    return _back_to_the_chat(request, conversation_id, conversation.hand_back(conversation_id, account(), email))
 
 
 @router.post("/console/chats/{conversation_id}/reply")
-def reply(conversation_id: str, email: str = Depends(signed_in), fields: dict = Depends(form)) -> RedirectResponse:
-    sent = conversation.desk_reply(conversation_id, account(), email, fields.get("text", ""))
-    return _back_to_the_chat(conversation_id, sent)
+def reply(request: Request, conversation_id: str, email: str = Depends(signed_in), fields: dict = Depends(form)):
+    draft = fields.get("text", "")
+    outcome = conversation.desk_reply(conversation_id, account(), email, draft)
+    if outcome in REPLY_ERRORS:
+        status_code = 422 if outcome in ("empty", "too_long") else 409
+        return _chat_page(request, conversation_id, email, REPLY_ERRORS[outcome], draft, status_code)
+    return _back_to_the_chat(request, conversation_id, outcome)
 
 
-def _back_to_the_chat(conversation_id: str, outcome: str | None) -> RedirectResponse:
+def _back_to_the_chat(request: Request, conversation_id: str, outcome: str | None) -> RedirectResponse:
     """After a button: 404 if this account has no such chat, otherwise the chat's page again, which shows how it stands now."""
     if outcome is None:
         raise HTTPException(404)
-    return RedirectResponse(f"/console/chats/{conversation_id}", status_code=303)
+    return RedirectResponse(f"/console/chats/{conversation_id}{_listing_query(request)}", status_code=303)
 
 
 # How the pages print things

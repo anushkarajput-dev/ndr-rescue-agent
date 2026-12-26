@@ -8,7 +8,7 @@ NDR stands for non-delivery report: the record a courier raises when a delivery 
 
 Live site: https://ndr-rescue-agent.indiasouthcentral.cloudapp.azure.com
 
-- **Sign in:** press "Continue with the demo account". There is nothing to type.
+- **Sign in:** press "Explore the demo". There is nothing to type.
 - **The data is made up.** Every delivery on the live site is a practice shipment from the courier's sandbox TMS, with a made-up customer. No real order or person is in it.
 - **The customer's side:** open any chat in the console and follow "Open customer view".
 

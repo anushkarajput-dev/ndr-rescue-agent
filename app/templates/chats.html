@@ -1,51 +1,84 @@
 {% extends "base.html" %}
 {% block title %}Deliveries{% endblock %}
 {% block page %}
-<h1>Deliveries</h1>
-<form class="filters" method="get" action="/console">
-  <select name="status" aria-label="Status">
-    <option value="">Any status</option>
-    {% for value, label in statuses.items() %}
-    <option value="{{ value }}" {{ "selected" if value == status }}>{{ label }}</option>
-    {% endfor %}
-  </select>
-  <select name="reason" aria-label="Reason">
-    <option value="">Any reason</option>
-    {% for code in reasons %}
-    <option value="{{ code }}" {{ "selected" if code == reason }}>{{ code | words }}</option>
-    {% endfor %}
-  </select>
-  <button>Filter</button>
-</form>
+<div class="intro">
+  <h1>Delivery operations</h1>
+  <p class="quiet">Review failed deliveries and step in when the assistant needs help.</p>
+</div>
 
-<div id="live">
-  <section class="numbers">
+<section id="live-metrics" data-refresh aria-labelledby="metrics-heading">
+  <div class="metrics-head">
+    <h2 id="metrics-heading">Account overview</h2>
+    <small>{% if demo %}Sandbox · {% endif %}All deliveries</small>
+  </div>
+  <div class="numbers">
     <div><b>{{ numbers.contacted }}</b><span>Contacted</span></div>
     <div><b>{{ numbers.resolved }}</b><span>Resolved</span></div>
     <div><b>{% if numbers.rescued_percent is none %}-{% else %}{{ numbers.rescued_percent }}%{% endif %}</b><span>Rescued</span></div>
-    <div><b>{{ numbers.minutes_to_resolve | duration }}</b><span>Time to resolve</span></div>
-  </section>
-
-  <table>
-    <tr><th>AWB</th><th>Customer</th><th>Reason</th><th>Language</th><th>Status</th><th>Last activity</th></tr>
-    {% for chat in chats %}
-    <tr>
-      <td><a href="/console/chats/{{ chat.id }}">{{ chat.awb }}</a></td>
-      <td>{{ chat.customer }}</td>
-      <td>{{ chat.reason_code | words }}</td>
-      <td>{{ languages.get(chat.language, chat.language) }}</td>
-      <td>{% include "tags.html" %}</td>
-      <td>{{ chat.updated_at | time }}</td>
-    </tr>
-    {% else %}
-    <tr><td colspan="6" class="quiet">No deliveries to show.</td></tr>
-    {% endfor %}
-  </table>
-
-  <div class="pager">
-    <span>Page {{ page }} of {{ pages }}</span>
-    {% if page > 1 %}<a href="/console?{{ {"status": status, "reason": reason, "page": page - 1} | urlencode }}">Previous</a>{% endif %}
-    {% if page < pages %}<a href="/console?{{ {"status": status, "reason": reason, "page": page + 1} | urlencode }}">Next</a>{% endif %}
+    <div><b>{{ numbers.minutes_to_resolve | duration }}</b><span>Time to resolve · median</span></div>
   </div>
-</div>
+  <small>Rescued is the share of contacted cases with a confirmed recovery action other than a return.</small>
+</section>
+
+<section class="panel queue" aria-labelledby="deliveries-heading">
+  <h2 id="deliveries-heading">Deliveries</h2>
+  <nav class="shortcuts" aria-label="Delivery shortcuts">
+    <a href="/console?status=flagged">Needs attention</a>
+    {% if demo %}<a href="/console?status=resolved&amp;reason=ADDRESS_ISSUE">See completed address recoveries</a>{% endif %}
+  </nav>
+  <form class="filters" method="get" action="/console">
+    <label>Tracking number (AWB)
+      <input type="search" name="awb" value="{{ awb }}" placeholder="Search by AWB">
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">Any status</option>
+        {% for value, label in statuses.items() %}
+        <option value="{{ value }}" {{ "selected" if value == status }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Reason
+      <select name="reason">
+        <option value="">Any reason</option>
+        {% for code in reasons %}
+        <option value="{{ code }}" {{ "selected" if code == reason }}>{{ code | words }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="main">Filter</button>
+    {% if awb or status or reason %}<a href="/console">Clear filters</a>{% endif %}
+  </form>
+
+  <div id="live-deliveries" data-refresh>
+    {% if chats %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery list">
+      <table class="delivery-table">
+        <thead><tr><th scope="col">AWB</th><th scope="col">Customer</th><th scope="col">Reason</th><th scope="col">Language</th><th scope="col">Status</th><th scope="col">Last activity</th></tr></thead>
+        <tbody>
+          {% for chat in chats %}
+          <tr>
+            <td><a href="/console/chats/{{ chat.id }}{{ listing_query }}">{{ chat.awb }}</a></td>
+            <td>{{ chat.customer }}</td>
+            <td>{{ chat.reason_code | words }}</td>
+            <td>{{ languages.get(chat.language, chat.language) }}</td>
+            <td>{% include "tags.html" %}</td>
+            <td>{{ chat.updated_at | time }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="quiet">No deliveries to show.{% if awb or status or reason %} Try a different tracking number or filter.{% endif %}</p>
+    {% endif %}
+    <nav class="pager quiet" aria-label="Delivery pages">
+      <span>{{ total }} matching · Page {{ page }} of {{ pages }}</span>
+      <div>
+        {% if page > 1 %}<a href="/console?{{ {"status": status, "reason": reason, "awb": awb, "page": page - 1} | urlencode }}">Previous</a>{% endif %}
+        {% if page < pages %}<a href="/console?{{ {"status": status, "reason": reason, "awb": awb, "page": page + 1} | urlencode }}">Next</a>{% endif %}
+      </div>
+    </nav>
+  </div>
+</section>
 {% endblock %}

@@ -5,85 +5,123 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{% endblock %} | NDR Rescue</title>
     <style>
-      :root { --ink: #1c2330; --soft: #5b6677; --line: #dfe3ea; --page: #f6f7f9; --card: #fff; --brand: #0f766e; }
+      :root {
+        color-scheme: light;
+        --ink: #162a29; --soft: #4b625e; --line: #d8e3df;
+        --page: #f2f6f4; --card: #fff; --brand: #075e51; --wash: #e9f4ef;
+      }
       * { box-sizing: border-box; }
       body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--page); }
-      a { color: var(--brand); text-decoration: none; }
-      a:hover { text-decoration: underline; }
-      h1 { margin: 0 0 1rem; font-size: 1.4rem; }
-      h2 { margin: 2rem 0 0.75rem; font-size: 1rem; }
-      button, select, input, textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
-      button { cursor: pointer; }
+      [hidden] { display: none !important; }
+      a { color: var(--brand); text-underline-offset: 0.2em; }
+      a:hover { color: #00382f; }
+      :focus-visible { outline: 2px solid #127f6d; outline-offset: 3px; }
+      h1, h2, h3, p { margin: 0; }
+      h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); line-height: 1.18; letter-spacing: -0.035em; }
+      h2 { font-size: 1.08rem; }
+      h3 { font-size: 0.92rem; }
+      .quiet, small { color: var(--soft); }
+      small { font-size: 0.79rem; }
+      button, select, input, textarea {
+        font: inherit; padding: 0.55rem 0.75rem; border: 1px solid #a9bbb5;
+        border-radius: 7px; background: var(--card); color: var(--ink); min-height: 42px;
+      }
+      button { cursor: pointer; font-weight: 650; }
+      button:hover { background: var(--wash); }
       button.main { background: var(--brand); border-color: var(--brand); color: #fff; }
-
-      .shell { display: grid; grid-template-columns: 13rem 1fr; min-height: 100vh; }
-      .side { padding: 1.25rem 1rem; background: #111827; color: #fff; }
-      .side strong { display: block; margin-bottom: 1.5rem; font-size: 1.05rem; }
-      .side a { display: block; padding: 0.4rem 0.6rem; border-radius: 6px; color: #fff; background: #1f2937; }
-      .top { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; padding: 0.6rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); color: var(--soft); }
-      .page { padding: 1.5rem; max-width: 72rem; }
-
-      .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
-      .numbers div { padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-      .numbers b { display: block; font-size: 1.6rem; }
-      .numbers span, small, .quiet { color: var(--soft); }
-      .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-
-      table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-      th, td { padding: 0.6rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-      th { font-size: 0.8rem; font-weight: 600; color: var(--soft); }
-      tr:last-child td { border-bottom: 0; }
-      .tag { display: inline-block; margin: 0 0.25rem 0.25rem 0; padding: 0.05rem 0.5rem; border-radius: 6px; font-size: 0.8rem; background: #e5e7eb; }
-      .tag.closed { background: #d1fae5; }
-      .tag.flag { background: #fee2e2; }
-      .tag.desk { background: #dbeafe; }
-      .pager { display: flex; gap: 1rem; margin-top: 1rem; color: var(--soft); }
-
-      .heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-      .messages { display: flex; flex-direction: column; gap: 0.6rem; max-width: 40rem; margin-top: 1rem; }
-      .bubble { align-self: flex-start; max-width: 85%; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
-      .bubble.assistant, .bubble.desk { align-self: flex-end; background: #ecfdf5; }
-      .bubble.desk { background: #eff6ff; }
-      .bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .write { display: flex; gap: 0.5rem; max-width: 40rem; margin-top: 1rem; }
-      .write textarea { flex: 1; min-height: 4rem; }
-      .timeline td { font-size: 0.9rem; overflow-wrap: anywhere; }
-      .timeline td:first-child, .timeline td:nth-child(2) { white-space: nowrap; }
-
-      .door { display: grid; place-items: center; min-height: 100vh; }
-      .door .card { width: 21rem; padding: 2rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-      .door label { display: block; margin-top: 0.9rem; font-size: 0.85rem; color: var(--soft); }
+      button.main:hover { background: #04493f; }
+      .top { background: #12312d; color: #fff; }
+      .top-inner {
+        max-width: 83rem; margin: auto; padding: 0.7rem clamp(1rem, 3vw, 2.5rem);
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem 1rem;
+      }
+      .top a { color: #fff; font-weight: 750; text-decoration: none; letter-spacing: -0.02em; }
+      .account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; color: #c9ddd6; font-size: 0.84rem; overflow-wrap: anywhere; }
+      .account button { color: #fff; background: transparent; border-color: #688680; min-height: 36px; padding: 0.35rem 0.65rem; }
+      .account button:hover { background: #234841; }
+      .page { max-width: 83rem; margin: auto; padding: clamp(1rem, 3vw, 2.5rem); }
+      .intro { margin-bottom: 1.4rem; }
+      .intro p { margin-top: 0.45rem; }
+      .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: clamp(0.8rem, 2vw, 1.3rem); min-width: 0; }
+      .metrics-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 0.75rem; margin-bottom: 0.65rem; }
+      .numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.5rem; }
+      .numbers div { padding: 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+      .numbers b { display: block; font-size: clamp(1.25rem, 3vw, 1.8rem); line-height: 1.25; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+      .numbers span { display: block; margin-top: 0.3rem; font-size: 0.83rem; color: var(--soft); }
+      .queue { margin-top: 1.5rem; }
+      .shortcuts { display: flex; flex-wrap: wrap; gap: 0.55rem; margin: 0.9rem 0; }
+      .shortcuts a { background: var(--wash); border: 1px solid var(--line); border-radius: 7px; padding: 0.35rem 0.65rem; }
+      .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.65rem; margin: 0.9rem 0 1rem; }
+      .filters label { display: grid; gap: 0.2rem; font-size: 0.83rem; font-weight: 650; min-width: 0; }
+      .filters input, .filters select { width: 100%; max-width: 100%; }
+      .filters > a { align-self: center; margin-top: 1rem; }
+      .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; }
+      table { width: 100%; border-collapse: collapse; }
+      .delivery-table { min-width: 42rem; }
+      th, td { padding: 0.65rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+      th { font-size: 0.8rem; color: var(--soft); background: #f5f8f7; font-weight: 700; }
+      tbody tr:last-child td { border-bottom: 0; }
+      tbody tr:hover { background: #f7faf8; }
+      .tag { display: inline-block; margin: 0 0.25rem 0.18rem 0; padding: 0.12rem 0.5rem; border-radius: 6px; font-size: 0.78rem; background: #e8eeeb; overflow-wrap: anywhere; }
+      .tag.closed { background: #dcf3e7; color: #17543b; }
+      .tag.flag { background: #fff1d9; color: #6e4614; }
+      .tag.desk { background: #e3eefb; color: #234f77; }
+      .pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem; margin-top: 0.9rem; font-size: 0.85rem; }
+      .pager div { display: flex; gap: 0.75rem; }
+      .case-links, .case-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; }
+      .case-links { margin-bottom: 0.8rem; font-size: 0.9rem; }
+      .case-heading { margin-bottom: 1.25rem; }
+      .case-heading p { margin-top: 0.4rem; overflow-wrap: anywhere; }
+      .case-heading h1 { overflow-wrap: anywhere; }
+      .case-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+      .messages { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 1rem; }
+      .bubble { align-self: flex-start; max-width: 90%; padding: 0.6rem 0.75rem; border-radius: 10px; border: 1px solid var(--line); }
+      .bubble.assistant, .bubble.desk { align-self: flex-end; background: var(--wash); }
+      .bubble.desk { background: #edf4fb; }
+      .bubble p, .events p { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .write { display: flex; align-items: end; gap: 0.6rem; margin-top: 1rem; }
+      .write textarea { flex: 1; min-width: 0; min-height: 4rem; }
+      .events { padding: 0; margin: 0.65rem 0 0; list-style: none; }
+      .events li { border-top: 1px solid var(--line); padding: 0.65rem 0; }
+      .events li:last-child { padding-bottom: 0; }
+      .events p { margin-top: 0.18rem; font-size: 0.85rem; }
+      .events small { margin-left: 0.35rem; }
+      .details { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.75rem; }
+      summary { cursor: pointer; font-weight: 650; color: var(--brand); }
+      .notice { background: #fff4e2; color: #6e4614; border-radius: 7px; padding: 0.75rem; margin-top: 0.75rem; }
+      .notice textarea { width: 100%; margin-top: 0.4rem; }
+      .door { display: grid; place-items: center; min-height: 100vh; padding: 1rem; }
+      .door .panel { width: min(100%, 28rem); padding: clamp(1rem, 5vw, 2.2rem); }
+      .door .intro p { margin-top: 0.65rem; }
+      .door label { display: block; margin-top: 0.85rem; font-size: 0.85rem; font-weight: 650; }
       .door input, .door button { width: 100%; margin-top: 0.3rem; }
-      .door button { margin-top: 1.2rem; }
-      .door .wrong { margin: 1rem 0 0; color: #b91c1c; }
+      .door button { margin-top: 1rem; }
+      .door details { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
+      @media (max-width: 52rem) {
+        .case-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+      @media (max-width: 38rem) {
+        .account span { display: none; }
+        .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+        .numbers div { padding: 0.7rem; }
+        .filters label { flex: 1 1 8rem; }
+        .filters label:first-child { flex-basis: 100%; }
+      }
     </style>
   </head>
   <body>
     {% block body %}
-    <div class="shell">
-      <nav class="side">
-        <strong>NDR Rescue</strong>
-        <a href="/console">Deliveries</a>
-      </nav>
-      <div>
-        <div class="top">
+    <header class="top">
+      <div class="top-inner">
+        <a href="/console">NDR Rescue</a>
+        <div class="account">
           <span>{{ email }}</span>
           <form method="post" action="/sign-out"><button>Sign out</button></form>
         </div>
-        <main class="page">{% block page %}{% endblock %}</main>
       </div>
-    </div>
-    <script>
-      // Every ten seconds, fetch this page again and swap in the part marked "live".
-      setInterval(async () => {
-        const response = await fetch(location.href).catch(() => null);
-        if (!response) return;
-        if (response.redirected) return location.reload(); // signed out meanwhile: go to the sign-in page
-        const page = new DOMParser().parseFromString(await response.text(), "text/html");
-        const fresh = page.getElementById("live");
-        if (response.ok && fresh) document.getElementById("live").replaceWith(fresh);
-      }, 10000);
-    </script>
+    </header>
+    <main class="page">{% block page %}{% endblock %}</main>
+    {% include "refresh.html" %}
     {% endblock %}
   </body>
 </html>
