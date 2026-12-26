@@ -14,6 +14,8 @@ Live site: https://ndr-rescue-agent.indiasouthcentral.cloudapp.azure.com
 
 The scope of the pilot, the client's targets and the gaps in the client's own numbers are in the [discovery note](docs/discovery.md).
 
+The design, the data model and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Feature status
 
 Working means built, covered by tests and running on the live site.
@@ -27,14 +29,14 @@ Working means built, covered by tests and running on the live site.
 | Outcomes: new delivery slot, corrected address with landmark and pincode check, switch to prepaid, confirmed return | Working | Each is read back and written only after a yes |
 | One reminder when there is no reply | Working | After 30 minutes, then a flag for the desk |
 | Polite close on refusal or abuse | Working | |
-| Language model for messages the word rules cannot read | Built, off on the live site | Runs when `MODEL_API_KEY` is set. Tested against a stand-in model only so far |
+| Language model for messages the word rules cannot read | Working | On the live site since 26 Dec, with `claude-haiku-5-5`. It answers in a fixed shape and the reply is still fixed text. Without `MODEL_API_KEY`, or when a call fails, the word rules decide alone |
 | Write-back to the TMS, never twice | Working | Saved first, then sent again until the TMS answers clearly |
 | Timeline of every event for a delivery | Working | On each chat's page in the console |
 | Operations console: list with filters, conversation view, takeover | Working | |
 | Console numbers: contacted, resolved, rescued, time to resolve | Working | Cost per rescued shipment is not shown yet |
 | Personal data masked in model prompts and logs | Working | `app/mask.py` |
 | No promise of a refund or a discount | Working | Every reply is fixed text |
-| STOP opts the customer out | Working | Written to the TMS at once |
+| STOP opts the customer out | Working | Written to the TMS at once. Every chat about that shipment goes silent, not only the one it was said in |
 | Pincode serviceability check | Working | Asked of the TMS before an address is read back |
 | Accuracy check on the sample conversations | Not built | |
 | Settings per brand: tone, allowed actions, languages | Not built | Only the list of pilot brands |
@@ -91,7 +93,7 @@ The console shows the failed deliveries of one TMS account: the one whose key is
 | Number | What it counts |
 |---|---|
 | Contacted | Failed deliveries we wrote to the customer about. |
-| Resolved | Of those, the ones with an outcome the TMS has confirmed. An opt-out is not an outcome. |
+| Resolved | Of those, the ones where the last write on record is one the TMS confirmed. A new address whose re-attempt was refused, or is still waiting for its answer, is not resolved. An opt-out is not an outcome. |
 | Rescued | The share of the contacted deliveries with a confirmed outcome that is not a return to the seller. |
 | Time to resolve | From our first message to the TMS confirming. The middle value of all resolved deliveries. |
 
@@ -189,7 +191,7 @@ TMS_API_KEY=your-practice-key python scripts/tester.py --app-url http://localhos
 | 500 bookings, 500 timeline events | `tests/test_outbox.py`: 500 bookings while the pretend TMS loses answers and the app restarts in between. Every shipment ends with exactly one booking |
 | Up to four TMS calls for one conversation | Counted on the pretend TMS: one read to open the chat, one pincode check, one write for the address and one for the delivery |
 | The four numbers on the console | Read from the saved event history. The table under "How it works" says what each one counts |
-| Cost of a model call | Tokens in and out, times the prices in the settings, saved with each call. There is no figure for cost per rescued shipment yet |
+| Cost of a model call | Tokens in and out, times the prices in the settings, saved with each call. The calls made on 26 Dec carried about 2,100 tokens in and 31 out, about $0.0002 each, and took about one second. There is no figure for cost per rescued shipment yet |
 
 These checks were run against the live site and the practice TMS on 24 Dec 2026. Each result was counted from the shipment's timeline in the TMS, not from the app's own records.
 

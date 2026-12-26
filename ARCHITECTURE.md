@@ -10,7 +10,7 @@ The [Azure demo](https://ndr-rescue-agent.indiasouthcentral.cloudapp.azure.com/)
 flowchart TB
     Customer["Customer chat"] --> Edge
     Operator["Operations desk"] --> Edge
-    Grader["Evaluation client"] --> Edge
+    EvalClient["Evaluation client"] --> Edge
     Edge["Caddy · HTTPS"] --> API
     subgraph App["One FastAPI process"]
         API["Jinja pages and JSON endpoints"] --> Chat["Conversation service"]
@@ -105,9 +105,9 @@ An AWB identifies a parcel. A parcel can have several failed attempts. The pair 
 
 ### What the console measures
 
-[Desk queries](app/desk.py) count distinct started NDRs as **contacted**. Any successful delivery write other than opt-out counts as **resolved**. **Rescued %** divides resolved NDRs without a successful return by all contacted NDRs. **Time to resolve** is the median interval from the first start to the latest successful delivery write. These measure workflow activity. Actual delivery and avoided returns require downstream outcomes.
+[Desk queries](app/desk.py) count distinct started NDRs as **contacted**. An NDR counts as **resolved** when the latest delivery write on record for it, other than opt-out, is one the TMS accepted. A later step that was refused or is still waiting keeps it out of the count. **Rescued %** divides resolved NDRs without a successful return by all contacted NDRs. **Time to resolve** is the median interval from the first start to the latest successful delivery write. These measure workflow activity. Actual delivery and avoided returns require downstream outcomes.
 
-Two boundaries matter when interpreting the console. A successful address step can count as resolved while the requested re-attempt is still outstanding. The resolved list filter uses closed chat state, so it can disagree with the metric. Also, STOP silences its chat and the poller checks the shipment, but another existing chat for the same shipment can still reply. A shipment-wide check on every outgoing message would close that gap.
+Two rules keep the console consistent. A successful address step whose re-attempt was refused or is still outstanding is not resolved, so the metric agrees with the resolved list filter, which uses closed chat state. STOP applies to the shipment: before the TMS is told, every other chat of that tenant and shipment is marked opted out, so none of them replies, reminds or accepts an operator message, a save in flight cannot undo it, and a new start for that shipment sends nothing. Two edges remain. A delivery that was booked and then opted out still counts as resolved while its chat is listed under opted out. An opt-out made directly in the TMS is only seen when a write is refused, and that chat still sends one refusal reply.
 
 ## Operating trade-offs
 
