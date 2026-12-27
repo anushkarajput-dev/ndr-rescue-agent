@@ -14,7 +14,7 @@
   {% endif %}
 </div>
 
-<div id="live">
+<div id="live" data-live>
   <p>{% include "tags.html" %}</p>
 
   <section class="messages">
@@ -25,17 +25,6 @@
     </div>
     {% endfor %}
   </section>
-
-  <h2>Timeline</h2>
-  <table class="timeline">
-    {% for event in chat.timeline %}
-    <tr>
-      <td>{{ event.at | time }}</td>
-      <td>{{ events.get(event.kind, event.kind) }}</td>
-      <td>{{ event | details }}</td>
-    </tr>
-    {% endfor %}
-  </table>
 </div>
 
 {% if chat.taken_over_by and chat.state != "opted_out" %}
@@ -44,4 +33,19 @@
   <button class="main">Send</button>
 </form>
 {% endif %}
+
+<div id="live-timeline" data-live>
+  <details class="timeline" id="timeline">
+    <summary>Timeline<span>{{ chat.timeline | length }} event{{ "" if chat.timeline | length == 1 else "s" }}</span></summary>
+    <table class="timeline">
+      {% for event in chat.timeline %}
+      <tr>
+        <td>{{ event.at | time }}</td>
+        <td>{{ events.get(event.kind, event.kind) }}</td>
+        <td>{{ event | details }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </details>
+</div>
 {% endblock %}

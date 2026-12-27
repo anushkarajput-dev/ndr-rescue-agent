@@ -364,6 +364,28 @@ def test_the_reason_filter_offers_the_reasons_there_are_and_shows_only_the_one_p
     assert desk.chats(TENANT, reason="'; DROP TABLE conversations; --") == ([], 0)
 
 
+def test_a_filter_that_is_on_says_how_many_match_and_offers_a_way_back(browser, fake_tms, chat):
+    new_chat(fake_tms, "AWB2", reason_code="ADDRESS_ISSUE")
+
+    everything = browser.get("/console").text
+    filtered = browser.get("/console?status=open&reason=ADDRESS_ISSUE").text
+
+    assert "2 deliveries" in everything and "Clear filters" not in everything
+    assert "1 delivery matches" in filtered and "Clear filters" in filtered
+    # Choosing applies the filter. The button is only for a browser without scripts.
+    assert "<noscript><button>Filter</button></noscript>" in everything
+
+
+def test_the_timeline_on_a_chats_page_stays_closed_until_it_is_asked_for(browser, chat):
+    say(chat, "tomorrow evening")
+
+    page = page_of(browser, chat)
+
+    assert '<details class="timeline" id="timeline">' in page  # closed: it has no "open"
+    assert "Timeline<span>5 events</span>" in page  # opened, opener, message, decision, read-back
+    assert page.index("</section>") < page.index("<details")  # the conversation comes first
+
+
 def test_the_list_comes_a_page_at_a_time(browser, fake_tms, monkeypatch, wall):
     monkeypatch.setattr(desk, "PAGE_SIZE", 2)
     for awb in ("AWB-A", "AWB-B", "AWB-C"):

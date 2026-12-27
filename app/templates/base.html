@@ -14,6 +14,11 @@
       h2 { margin: 2rem 0 0.75rem; font-size: 1rem; }
       button, select, input, textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
       button { cursor: pointer; }
+      /* The browser's own arrow sits wherever the browser likes. Draw one, at a fixed distance from the edge. */
+      select {
+        appearance: none; padding-right: 2.2rem; cursor: pointer;
+        background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%235b6677' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 0.8rem center / 0.7rem;
+      }
       button.main { background: var(--brand); border-color: var(--brand); color: #fff; }
 
       .shell { display: grid; grid-template-columns: 13rem 1fr; min-height: 100vh; }
@@ -27,11 +32,13 @@
       .numbers div { padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
       .numbers b { display: block; font-size: 1.6rem; }
       .numbers span, small, .quiet { color: var(--soft); }
-      .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+      .filters { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }
+      .filters a { margin-left: 0.25rem; }
 
       table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
       th, td { padding: 0.6rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-      th { font-size: 0.8rem; font-weight: 600; color: var(--soft); }
+      th { font-size: 0.8rem; font-weight: 600; color: var(--soft); white-space: nowrap; }
+      td.when, td.awb { white-space: nowrap; }
       tr:last-child td { border-bottom: 0; }
       .tag { display: inline-block; margin: 0 0.25rem 0.25rem 0; padding: 0.05rem 0.5rem; border-radius: 6px; font-size: 0.8rem; background: #e5e7eb; }
       .tag.closed { background: #d1fae5; }
@@ -47,6 +54,10 @@
       .bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       .write { display: flex; gap: 0.5rem; max-width: 40rem; margin-top: 1rem; }
       .write textarea { flex: 1; min-height: 4rem; }
+      details.timeline { margin-top: 2rem; }
+      details.timeline summary { cursor: pointer; font-weight: 600; }
+      details.timeline summary span { margin-left: 0.4rem; font-weight: 400; color: var(--soft); }
+      details.timeline table { margin-top: 0.75rem; }
       .timeline td { font-size: 0.9rem; overflow-wrap: anywhere; }
       .timeline td:first-child, .timeline td:nth-child(2) { white-space: nowrap; }
 
@@ -74,15 +85,28 @@
       </div>
     </div>
     <script>
-      // Every ten seconds, fetch this page again and swap in the part marked "live".
+      // Every ten seconds, fetch this page again and swap in the parts marked as live.
       setInterval(async () => {
         const response = await fetch(location.href).catch(() => null);
         if (!response) return;
         if (response.redirected) return location.reload(); // signed out meanwhile: go to the sign-in page
+        if (!response.ok) return;
         const page = new DOMParser().parseFromString(await response.text(), "text/html");
-        const fresh = page.getElementById("live");
-        if (response.ok && fresh) document.getElementById("live").replaceWith(fresh);
+        for (const old of document.querySelectorAll("[data-live]")) {
+          const fresh = page.getElementById(old.id);
+          if (!fresh) continue;
+          // Whatever the person had opened stays open across the swap.
+          for (const opened of old.querySelectorAll("details[id][open]")) {
+            const same = fresh.querySelector("#" + opened.id);
+            if (same) same.open = true;
+          }
+          old.replaceWith(fresh);
+        }
       }, 10000);
+      // Choosing a filter applies it. Without scripts, the Filter button does.
+      for (const choice of document.querySelectorAll(".filters select")) {
+        choice.addEventListener("change", () => choice.form.submit());
+      }
     </script>
     {% endblock %}
   </body>

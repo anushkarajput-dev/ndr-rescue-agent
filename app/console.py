@@ -141,6 +141,7 @@ def deliveries(
         "email": email,
         "numbers": desk.numbers(account()),
         "chats": chats,
+        "total": total,
         "status": status,
         "reason": reason,
         "reasons": desk.reasons(account()),
