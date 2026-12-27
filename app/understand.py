@@ -218,6 +218,24 @@ def _stop_request(text: str) -> str | None:
     return None
 
 
+# A thank-you or a goodbye. It asks for nothing, so it is not an intent: only a closed chat looks for it.
+THANKS = {
+    _plain(word)
+    for word in (
+        "thanks", "thank", "thankyou", "thx", "ty", "bye", "goodbye", "great", "good", "nice", "fine", "perfect", "cool",
+        "dhanyavaad", "dhanyavad", "dhanyawad", "shukriya", "accha", "achha", "acha", "badhiya",
+        "धन्यवाद", "शुक्रिया", "अच्छा", "बढ़िया", "நன்றி", "நல்லது",
+    )
+}  # fmt: skip
+BESIDE_THANKS = {_plain(word) for word in ("you", "so", "very", "much", "a", "lot", "ok", "okay", "bahut", "ji", "sir", "madam", "மிக்க")}
+
+
+def is_thanks(text: str) -> bool:
+    """True if the whole message is a thank-you or a goodbye, such as "ok thanks" or "bahut shukriya"."""
+    words = extract.normalise(text).split()
+    return any(word in THANKS for word in words) and all(word in THANKS | BESIDE_THANKS for word in words)
+
+
 def _mentions(phrases: tuple[tuple[str, ...], ...], words: list[str]) -> bool:
     """True if any of the phrases is in the words: whole words, side by side, in order."""
     for phrase in phrases:

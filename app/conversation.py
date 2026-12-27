@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from app import clock, config, dates, db, events, extract, keys, language, outbox, pincodes, policy, reader, replies, tms
-from app.understand import Understanding, understand
+from app.understand import Understanding, is_thanks, understand
 
 log = logging.getLogger(__name__)
 
@@ -567,6 +567,57 @@ def _say_status(conversation: Conversation, said: Understanding, now: datetime) 
     return [_say(conversation, f"status_{conversation.proposal}", **_words(conversation))]
 
 
+AFTER_THE_OUTCOME = ("say_status", "status_once", "refer_to_desk")  # the steps a closed chat takes
+WROTE_AGAIN = "wrote again after the outcome"
+
+
+def _status_once(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
+    """The chat is closed and the message asks for nothing new. Say what was done, once.
+
+    A customer who writes again after that is not helped by the same sentence.
+    The chat is flagged, and the customer is told once that the team will be
+    in touch. From then on the assistant says nothing: a person answers.
+    A thank-you or a goodbye needs neither a person nor a second answer.
+    When the desk has had the chat and handed it back, this starts over.
+    """
+    answered, told, message = _since_the_desk_last_had_it(conversation)
+    if not answered:
+        return _say_status(conversation, said, now)
+    if told or is_thanks(message):
+        return []
+    conversation.flagged = conversation.flagged or WROTE_AGAIN
+    return [_say(conversation, "passed_to_team")]
+
+
+def _since_the_desk_last_had_it(conversation: Conversation) -> tuple[int, bool, str]:
+    """What has happened in this closed chat since the desk last had it.
+
+    How many messages the assistant has answered, whether it has said the team
+    will be in touch, and the message that is being answered now.
+    """
+    said_so = tuple(
+        replies.say(tongue, situation) for tongue in language.LANGUAGES for situation in ("passed_to_team", "already_arranged")
+    )
+    with db.transaction() as connection:
+        rows = connection.execute(
+            "SELECT kind, detail FROM events WHERE conversation_id = ?"
+            " AND kind IN ('message_in', 'decided', 'reply_out', 'desk_reply', 'handed_back') ORDER BY id",
+            (conversation.id,),
+        ).fetchall()
+    answered, told, message = 0, False, ""
+    for row in rows:
+        detail = json.loads(row["detail"])
+        if row["kind"] == "message_in":
+            message = detail["text"]
+        elif row["kind"] in ("desk_reply", "handed_back"):
+            answered, told = 0, False
+        elif row["kind"] == "decided":
+            answered += detail["step"] in AFTER_THE_OUTCOME
+        elif detail["text"].endswith(said_so):
+            told = True
+    return answered, told, message
+
+
 def _refer_to_desk(conversation: Conversation, said: Understanding, now: datetime) -> list[str]:
     """The chat is closed and the customer asks for something else. Change nothing: say what stands, and tell the desk.
 
@@ -639,6 +690,7 @@ STEPS = {
     "opt_out": _opt_out,
     "stay_silent": _stay_silent,
     "say_status": _say_status,
+    "status_once": _status_once,
     "refer_to_desk": _refer_to_desk,
     "ask_day_and_slot": _ask_day_and_slot,
     "steer_back": _steer_back,

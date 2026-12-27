@@ -801,10 +801,82 @@ def test_a_message_after_the_chat_has_closed_gets_what_was_done_and_writes_nothi
     say(chat, "yes")
     writes = len(fake_tms.write_keys)
 
-    for later in ["hello", "yes", "You are all useless"]:
+    for later in ["hello", "yes", "ok"]:
         assert say(chat, later) == status
     assert chat_row(chat).flagged is None
     assert len(fake_tms.write_keys) == writes
+
+
+def book_tomorrow_evening(chat):
+    say(chat, "tomorrow evening")
+    say(chat, "yes")
+    return "Your delivery is already booked for Thursday, 24 Dec in the evening."
+
+
+def test_a_customer_who_writes_again_after_the_outcome_is_passed_to_the_desk_and_not_told_the_same_thing_twice(fake_tms, chat):
+    status = book_tomorrow_evening(chat)
+
+    assert say(chat, "what is this?") == status
+    assert chat_row(chat).flagged is None
+    assert say(chat, "how do I know?") == english("passed_to_team")
+    assert (chat_row(chat).state, chat_row(chat).flagged) == ("closed", "wrote again after the outcome")
+    # From here a person answers. The assistant does not say it a second time.
+    assert handle_message(chat, "is it?") == []
+    assert handle_message(chat, "You are all useless") == []
+    assert written(fake_tms) == ["REATTEMPT_SCHEDULED"]
+
+
+@pytest.mark.parametrize("thanks", ["thanks", "Thank you so much!", "ok bye", "bahut shukriya", "धन्यवाद", "மிக்க நன்றி"])
+def test_a_thank_you_after_the_outcome_was_stated_needs_no_answer_and_no_person(fake_tms, chat, thanks):
+    status = book_tomorrow_evening(chat)
+
+    assert say(chat, "hello") == status
+    assert handle_message(chat, thanks) == []
+    assert chat_row(chat).flagged is None
+
+
+def test_a_thank_you_right_after_the_booking_is_told_what_was_done(fake_tms, chat):
+    assert say(chat, "thanks") != book_tomorrow_evening(chat)  # before the outcome it is just not understood
+    assert say(chat, "thanks") == "Your delivery is already booked for Thursday, 24 Dec in the evening."
+
+
+def test_any_number_of_yeses_after_the_booking_get_what_was_done_and_tell_nobody(fake_tms, chat):
+    status = book_tomorrow_evening(chat)
+
+    assert [say(chat, "yes") for _ in range(4)] == [status] * 4
+    assert chat_row(chat).flagged is None
+
+
+def test_a_customer_told_the_team_will_be_in_touch_is_not_told_again(fake_tms, chat):
+    status = book_tomorrow_evening(chat)
+
+    assert say(chat, "Please come on Friday morning instead") == status + " " + english("already_arranged")
+    assert handle_message(chat, "what is this?") == []
+    assert chat_row(chat).flagged == "asked to change a saved outcome"
+
+
+def test_after_the_desk_has_had_the_chat_and_handed_it_back_the_assistant_answers_once_more(fake_tms, chat):
+    status = book_tomorrow_evening(chat)
+    say(chat, "what is this?")
+    say(chat, "how do I know?")
+    assert handle_message(chat, "hello?") == []
+
+    conversation.take_over(chat, tenant_of(GOOD_KEY), "desk@dellivery.example")
+    conversation.desk_reply(chat, tenant_of(GOOD_KEY), "desk@dellivery.example", "It is booked. You will get a call before we come.")
+    conversation.hand_back(chat, tenant_of(GOOD_KEY), "desk@dellivery.example")
+
+    assert say(chat, "what time exactly?") == status
+    assert say(chat, "but when?") == english("passed_to_team")
+
+
+@pytest.mark.parametrize("language", ["hinglish", "hi", "ta"])
+def test_the_customer_is_passed_to_the_desk_in_the_language_of_the_message(fake_tms, language):
+    chat = chat_in(fake_tms, language)
+    book_tomorrow_evening(chat)
+    asks = {"hinglish": "yeh kya hai bhai", "hi": "यह क्या है भाई", "ta": "இது என்ன தம்பி"}
+    say(chat, asks[language])
+
+    assert say(chat, asks[language]) == replies.say(language, "passed_to_team")
 
 
 def test_asking_for_another_slot_after_the_booking_changes_nothing_and_tells_the_desk(fake_tms, chat):

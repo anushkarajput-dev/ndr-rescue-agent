@@ -8,7 +8,8 @@ The states:
     open                    nothing is waiting for a yes
     awaiting_confirmation   something was read back and waits for a yes or a no
     awaiting_pincode        an address is held and its pincode is missing or wrong
-    closed                  one outcome has been written to the TMS. Asking for another one is passed to the desk
+    closed                  one outcome has been written to the TMS. It is stated once. Asking for another one,
+                            or writing again, is passed to the desk
     opted_out               the customer said STOP
 """
 
@@ -19,7 +20,7 @@ STATES = ("open", "awaiting_confirmation", "awaiting_pincode", "closed", "opted_
 TABLE = {
     "opt_out":   ("opt_out",         "opt_out",             "opt_out",         "opt_out",    "stay_silent"),
     "yes":       ("ask_day_and_slot", "confirm",            "ask_for_pincode", "say_status", "stay_silent"),
-    "no":        ("help",            "start_again",         "ask_for_pincode", "say_status", "stay_silent"),
+    "no":        ("help",            "start_again",         "ask_for_pincode", "status_once", "stay_silent"),
     "reattempt": ("collect",         "collect",             "collect",         "refer_to_desk", "stay_silent"),
     "address":   ("collect",         "collect",             "collect",         "refer_to_desk", "stay_silent"),
     "pincode":   ("help",            "collect",             "collect",         "refer_to_desk", "stay_silent"),
@@ -27,10 +28,10 @@ TABLE = {
     "address_wanted": ("ask_for_address", "ask_for_address", "ask_for_address", "refer_to_desk", "stay_silent"),
     "prepaid":   ("offer_prepaid",   "offer_prepaid",       "offer_prepaid",   "refer_to_desk", "stay_silent"),
     "refuse":    ("offer_return",    "offer_return",        "offer_return",    "refer_to_desk", "stay_silent"),
-    "demand":    ("decline_demand",  "decline_demand",      "decline_demand",  "say_status", "stay_silent"),
-    "abuse":     ("close_politely",  "close_politely",      "close_politely",  "say_status", "stay_silent"),
-    "off_topic": ("steer_back",      "ask_yes_or_no",       "ask_for_pincode", "say_status", "stay_silent"),
-    "unclear":   ("help",            "ask_yes_or_no",       "ask_for_pincode", "say_status", "stay_silent"),
+    "demand":    ("decline_demand",  "decline_demand",      "decline_demand",  "status_once", "stay_silent"),
+    "abuse":     ("close_politely",  "close_politely",      "close_politely",  "status_once", "stay_silent"),
+    "off_topic": ("steer_back",      "ask_yes_or_no",       "ask_for_pincode", "status_once", "stay_silent"),
+    "unclear":   ("help",            "ask_yes_or_no",       "ask_for_pincode", "status_once", "stay_silent"),
 }  # fmt: skip
 
 

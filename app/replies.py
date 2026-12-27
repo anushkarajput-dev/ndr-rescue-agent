@@ -356,6 +356,13 @@ TEXT = {
         "hi": "इस ऑर्डर पर पहले से एक अनुरोध दर्ज है, इसलिए इसे यहाँ बदला नहीं जा सकता। हमारी टीम आपसे संपर्क करेगी।",
         "ta": "இந்த ஆர்டருக்கு ஏற்கனவே ஒரு கோரிக்கை பதிவாகியுள்ளது, எனவே இங்கு மாற்ற முடியாது. எங்கள் குழு உங்களைத் தொடர்பு கொள்ளும்.",
     },
+    # The outcome is saved and has been stated, and the customer writes again. A person answers from here.
+    "passed_to_team": {
+        "en": "I have passed your message to our team. They will contact you.",
+        "hinglish": "Aapka message hamari team ko bhej diya gaya hai. Hamari team aapse sampark karegi.",
+        "hi": "आपका संदेश हमारी टीम को भेज दिया गया है। हमारी टीम आपसे संपर्क करेगी।",
+        "ta": "உங்கள் செய்தி எங்கள் குழுவுக்கு அனுப்பப்பட்டுள்ளது. எங்கள் குழு உங்களைத் தொடர்பு கொள்ளும்.",
+    },
     # Something broke on our side while acting on a message. It promises nothing about the request.
     "trouble": {
         "en": "Sorry, something went wrong on our side. Your message is saved and our team will get back to you.",
