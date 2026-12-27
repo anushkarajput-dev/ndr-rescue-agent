@@ -216,6 +216,8 @@ docker run --rm -p 8080:8080 -e DATABASE_PATH=/data/ndr_rescue.db -v ndr-rescue-
 
 ## AI usage log
 
-| Date | What | How AI was used | How it was checked |
-|---|---|---|---|
-| 21 Dec | Project skeleton: app entry point, health check, tests, Dockerfile, CI workflow | First draft by Claude Code, from my written plan | Tests and the container run locally. I read every file before committing. |
+I built this with Claude Code as a pair programmer. The decisions were mine: what to build, where to host it, the budget, and when to commit and deploy.
+
+- **Where AI was used:** the plan, first drafts of almost all the code and tests, the scripts that check the live link, and first drafts of the documents. The Hindi, Hinglish and Tamil reply text was written by AI and has not been reviewed by a native speaker.
+- **How it was checked:** I read every file before it was committed. Each part has tests (2,072 in all), and each fix was checked again on the live link with practice shipments, counted from the TMS timeline and not from the app.
+- **Where it got things wrong:** a yes cut off by a restart was never answered, found by stopping the live app while ten customers said yes. A closed chat repeated the same sentence to every message, which I caught by chatting as a customer on the live site.
